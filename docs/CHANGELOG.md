@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-01
+
+### Added
+
+- Let `aerial setup agy` choose a model-supported reasoning effort (`low`, `medium`, `high`, or `xhigh`) interactively or through `--effort`. Save the matching native agy model preset so plain `agy` uses the selected level on subsequent runs.
+- Accept Gemini `thinkingLevel: "XHIGH"` and validate it against the upstream model's advertised capabilities.
+
+### Fixed
+
+- Report the effort from the actual saved agy preset, retain supported existing choices during setup, and reject unsupported explicit levels before changing settings.
+- Preserve the original teardown baseline when restoring an earlier agy effort, including transactional rollback if settings or environment recovery fails.
+
 ## [0.5.1] - 2026-12-01
 
 ### Added
