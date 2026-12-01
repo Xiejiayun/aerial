@@ -35,11 +35,12 @@ function environmentStore() {
 
 test.afterEach(() => { globalThis.fetch = originalFetch; console.log = originalLog; });
 
-test("agy setup args support model/offline/verbose and reject an unsupported persisted effort", () => {
+test("agy setup args support model, effort, offline and verbose options", () => {
   assert.deepEqual(validateCliArgs(["setup", "agy"]), { help: false });
   assert.deepEqual(validateCliArgs(["setup", "agy", "--model", "gemini-4-neon", "--configure-only", "--verbose"]), { help: false });
   assert.deepEqual(validateCliArgs(["setup", "restore", "agy", "--latest"]), { help: false });
-  assert.throws(() => validateCliArgs(["setup", "agy", "--effort", "high"]), /Unknown option/);
+  assert.deepEqual(validateCliArgs(["setup", "agy", "--effort", "high"]), { help: false });
+  assert.throws(() => validateCliArgs(["setup", "agy", "--effort"]), /requires a value/);
 });
 
 test("agy model selection includes only Gemini chat models", () => {
@@ -58,11 +59,13 @@ test("agy setup verifies the authenticated native route before changing configur
   const store = environmentStore();
   let status = 403;
   let calls = 0;
+  const requestedEfforts = [];
   globalThis.fetch = async (url, init) => {
     if (String(url).startsWith("http://127.0.0.1")) return originalFetch(url, init);
     if (String(url).includes("copilot_internal")) return Response.json({ token: "agy-readiness-token" });
     if (String(url).endsWith("/models")) return Response.json({ data: models });
     calls++;
+    requestedEfforts.push(JSON.parse(Buffer.from(init.body).toString()).reasoning_effort);
     return status === 403 ? Response.json({ error: "denied" }, { status })
       : Response.json({ choices: [{ index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" }] });
   };
@@ -79,13 +82,14 @@ test("agy setup verifies the authenticated native route before changing configur
   assert.equal(fs.readFileSync(file, "utf8"), before);
   status = 200;
   // No --model: select the sole eligible Gemini from the live catalog.
-  await runSetupCli("agy", [], { environmentOptions: store.options });
+  await runSetupCli("agy", ["--effort", "high"], { environmentOptions: store.options });
   assert.equal(calls, 2);
+  assert.deepEqual(requestedEfforts, ["medium", "high"]);
   assert.equal(store.values().GOOGLE_GEMINI_BASE_URL, `http://127.0.0.1:${server.address().port}`);
   assert.equal(store.values().GEMINI_API_KEY, process.env.AERIAL_API_KEY);
   const result = JSON.parse(fs.readFileSync(file, "utf8"));
   assert.equal(result.modelProvider, "gemini");
-  assert.equal(result.model, "Gemini 4 Neon (Medium)");
+  assert.equal(result.model, "Gemini 4 Neon (High)");
   assert.equal(result.colorScheme, "light");
   assert.equal(result.customModelsConfig, undefined);
   const output = lines.join("\n");
@@ -95,11 +99,37 @@ test("agy setup verifies the authenticated native route before changing configur
   assert.ok(!output.includes(process.env.AERIAL_API_KEY));
   const client = agyStatus({ environmentOptions: store.options });
   assert.equal(client.state, "aerial");
+  assert.equal(client.effort, "high");
   assert.equal(client.restartRequired, true);
   await runSetupCli("restore", ["agy", "--latest"], { environmentOptions: store.options });
   assert.equal(fs.readFileSync(file, "utf8"), before);
   assert.equal(store.values().GEMINI_API_KEY, "original-key");
   assert.equal(store.values().GOOGLE_GEMINI_BASE_URL, "https://original.invalid");
+});
+
+test("agy setup rejects unsupported effort before inference or settings changes", async () => {
+  const file = agySettingsFile();
+  const before = fs.readFileSync(file, "utf8");
+  const store = environmentStore();
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("copilot_internal")) return Response.json({ token: "agy-readiness-token" });
+    assert.ok(String(url).endsWith("/models"), "unsupported effort must not make an inference request");
+    return Response.json({ data: models });
+  };
+  console.log = () => {};
+  await assert.rejects(() => runSetupCli("agy", ["--model", "gemini-4-neon", "--effort", "xhigh"], { environmentOptions: store.options }), /does not support.*xhigh/);
+  await assert.rejects(() => runSetupCli("agy", ["--model", "gemini-4-neon", "--effort", "max", "--configure-only"], { environmentOptions: store.options }), /Invalid --effort/);
+  assert.equal(store.writes(), 0);
+  assert.equal(fs.readFileSync(file, "utf8"), before);
+});
+
+test("agy configure-only persists an explicit xhigh choice", async () => {
+  const store = environmentStore();
+  globalThis.fetch = async () => assert.fail("configure-only must not contact a server");
+  console.log = () => {};
+  await runSetupCli("agy", ["--model", "gemini-4-neon", "--effort", "xhigh", "--configure-only"], { environmentOptions: store.options });
+  assert.equal(JSON.parse(fs.readFileSync(agySettingsFile(), "utf8")).model, "Gemini 4 Neon (XHigh)");
+  assert.equal(agyStatus({ environmentOptions: store.options }).effort, "xhigh");
 });
 
 test("Gemini readiness refuses malformed and blocked responses", async () => {

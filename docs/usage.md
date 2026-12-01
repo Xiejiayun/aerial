@@ -136,14 +136,16 @@ On Windows, configure Antigravity CLI like the other coding clients:
 
 ```powershell
 aerial setup agy
-# Or select a model explicitly:
-aerial setup agy --model gemini-4-neon
+# Or select a model and effort explicitly:
+aerial setup agy --model gemini-4-neon --effort high
 ```
 
-Setup lists Copilot Gemini chat models, checks the local server and sends one
+Setup lists Copilot Gemini chat models and asks for a reasoning effort supported
+by the selected model (`low`, `medium`, `high`, or `xhigh`). It checks the local server and sends one
 brief native Gemini request before changing client settings. It backs up
 `~/.gemini/antigravity-cli/settings.json`, preserves unrelated settings, and
-selects the Aerial model. It also persists `GEMINI_API_KEY` and
+selects the matching agy built-in model preset, such as `Gemini 4 Neon (High)`.
+It also persists `GEMINI_API_KEY` and
 `GOOGLE_GEMINI_BASE_URL` in the Windows **user environment**. These variables
 apply to other Gemini clients launched by your user as well.
 
@@ -162,11 +164,14 @@ environment snapshot. `aerial teardown` restores the original settings and
 environment values while preserving later edits; it keeps the service installed
 if recovery cannot safely complete. Recovery journals alongside the agy settings
 contain prior environment values and should remain private. For deliberate
-offline configuration use `aerial setup agy --model <id> --configure-only`;
-`--verbose` shows configuration paths without printing keys. agy setup uses the
-verified `Gemini 4 Neon (Medium)` built-in preset and does not accept a persistent
-`--effort` option. Automatic setup currently supports `gemini-4-neon`; use the
-session-specific configuration below for other models.
+offline configuration use `aerial setup agy --model <id> --effort high --configure-only`;
+`--verbose` shows configuration paths without printing keys. `--effort` skips the
+effort prompt; unsupported explicit levels fail before setup changes settings.
+The saved preset also sets the initial cursor on subsequent setup runs. Under
+non-TTY, setup retains a supported saved effort, otherwise uses `medium` when
+available or the first compatible level. Plain `agy` uses the saved choice;
+`agy --effort high` overrides it for one session. Automatic setup currently
+supports `gemini-4-neon`; use the session-specific configuration below for other models.
 
 Automatic persistent environment setup is currently Windows-only. For macOS,
 Linux, or a session that should leave the user environment unchanged, use the
@@ -259,7 +264,8 @@ curl http://127.0.0.1:18181/v1beta/models/gemini-4-neon:generateContent \
 
 Text, system instructions, inline PNG/JPEG/WebP/GIF images, multi-turn function
 calls/results, generation parameters and JSON output are translated to Copilot
-Chat Completions. `thinkingLevel` maps to the model's supported reasoning effort;
+Chat Completions. `thinkingLevel` maps to the model's supported reasoning effort,
+including `XHIGH` sent by agy;
 `thinkingBudget: -1` leaves that choice to the model. Exact positive thinking
 budgets, hosted files, caching, Google search/code execution, custom safety
 settings, audio, video and PDF input are unsupported and return explicit errors.

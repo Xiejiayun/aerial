@@ -150,6 +150,37 @@ test("q cancels the effort selector instead of selecting the highlighted row", a
   );
 });
 
+test("agy effort selection offers only the model's compatible levels and honors the selected row", async () => {
+  const { inputStream, outputStream, getOutput } = fakeStreams("2\n");
+  const result = await chooseSetupEffort({ target: "Antigravity CLI", model: "gemini-4-neon",
+    supportedEfforts: ["low", "high", "xhigh", "max"], input: inputStream, output: outputStream });
+  assert.equal(result.effort, "high");
+  assert.deepEqual(result.supportedEfforts, ["low", "high", "xhigh"]);
+  assert.match(getOutput(), /Choose Antigravity CLI reasoning effort/);
+  assert.doesNotMatch(getOutput(), /medium|max|ultracode/);
+});
+
+test("agy effort selection rejects unsupported explicit levels instead of silently substituting", async () => {
+  await assert.rejects(() => chooseSetupEffort({ target: "Antigravity CLI", model: "gemini-4-neon",
+    explicitEffort: "high", supportedEfforts: ["low", "medium"], prompt: false }), /does not support.*high/);
+  await assert.rejects(() => chooseSetupEffort({ target: "Antigravity CLI", explicitEffort: "max", prompt: false }), /Invalid --effort/);
+  await assert.rejects(() => chooseSetupEffort({ target: "Antigravity CLI", supportedEfforts: [], prompt: false }), /No compatible.*effort/);
+  assert.equal((await chooseSetupEffort({ target: "Antigravity CLI", explicitEffort: "XHIGH", prompt: false })).effort, "xhigh");
+});
+
+test("agy effort selection starts from and preserves the actual saved preset", async () => {
+  const file = path.join(fakeHome, ".gemini", "antigravity-cli", "settings.json");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ modelProvider: "gemini", model: "Gemini 4 Neon (XHigh)" }));
+  try {
+    const { inputStream, outputStream, getOutput } = fakeStreams("\n");
+    const result = await chooseSetupEffort({ target: "Antigravity CLI", supportedEfforts: ["low", "medium", "high", "xhigh"], input: inputStream, output: outputStream });
+    assert.equal(result.effort, "xhigh");
+    assert.match(getOutput(), /current/);
+    assert.equal((await chooseSetupEffort({ target: "Antigravity CLI", prompt: false })).effort, "xhigh");
+  } finally { fs.unlinkSync(file); }
+});
+
 test("effort selector marks the configured effort as current and starts on it", async () => {
   const { setupCodex } = await import("../src/setup/index.js");
   const codexFile = path.join(fakeHome, ".codex", "config.toml");

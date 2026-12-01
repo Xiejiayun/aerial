@@ -90,6 +90,7 @@ test("detachAllClients refuses a missing agy environment journal before changing
 
 test("restoreClient rolls back agy configuration and environment after a partial environment write", t => {
   const fixture = prepare(t);
+  setupAgy({ model: "gemini-4-neon", effort: "high", environmentOptions: fixture.environmentOptions });
   const before = fixture.snapshot();
   const environment = { ...fixture.registry.values };
   fixture.registry.failNextWrite = true;
@@ -104,8 +105,61 @@ test("restoreClient rolls back agy configuration and environment after a partial
   assert.deepEqual(fixture.registry.values, environment);
   const restored = restoreClient("agy", { environmentOptions: fixture.environmentOptions });
   assert.equal(restored.restored, true);
+  assert.equal(JSON.parse(fs.readFileSync(fixture.file, "utf8")).model, "Gemini 4 Neon (Medium)");
+  assert.deepEqual(fixture.registry.values, environment);
+});
+
+test("restoring an earlier agy effort keeps the original teardown baseline", t => {
+  const fixture = prepare(t);
+  setupAgy({ model: "gemini-4-neon", effort: "high", environmentOptions: fixture.environmentOptions });
+  restoreClient("agy", { environmentOptions: fixture.environmentOptions });
+  const state = JSON.parse(fs.readFileSync(takeoverPath(fixture.file), "utf8"));
+  assert.equal(state.original, previousSettings);
+  assert.equal(JSON.parse(state.applied).model, "Gemini 4 Neon (Medium)");
+  assert.equal(state.pending, null);
+
+  const result = detachAllClients({ environmentOptions: fixture.environmentOptions });
+  assert.equal(result.ok, true);
   assert.equal(fs.readFileSync(fixture.file, "utf8"), previousSettings);
   assert.deepEqual(fixture.registry.values, previousEnvironment);
+});
+
+test("setup after restoring effort retains the first baseline and teardown preserves later edits", t => {
+  const fixture = prepare(t);
+  setupAgy({ model: "gemini-4-neon", effort: "high", environmentOptions: fixture.environmentOptions });
+  restoreClient("agy", { environmentOptions: fixture.environmentOptions });
+  setupAgy({ model: "gemini-4-neon", effort: "xhigh", environmentOptions: fixture.environmentOptions });
+  assert.equal(JSON.parse(fs.readFileSync(takeoverPath(fixture.file), "utf8")).original, previousSettings);
+  const edited = { ...JSON.parse(fs.readFileSync(fixture.file, "utf8")), theme: "light" };
+  fs.writeFileSync(fixture.file, JSON.stringify(edited));
+  fixture.registry.values.GEMINI_API_KEY = "later-user-fixture-key";
+
+  const result = detachAllClients({ environmentOptions: fixture.environmentOptions });
+  assert.equal(result.ok, true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(fixture.file, "utf8")), { ...JSON.parse(previousSettings), theme: "light" });
+  assert.deepEqual(fixture.registry.values, { ...previousEnvironment, GEMINI_API_KEY: "later-user-fixture-key" });
+});
+
+test("agy restore journal failure leaves configuration and environment unchanged before any registry write", t => {
+  const fixture = prepare(t);
+  setupAgy({ model: "gemini-4-neon", effort: "high", environmentOptions: fixture.environmentOptions });
+  const before = fixture.snapshot();
+  const environment = { ...fixture.registry.values };
+  const writes = fixture.registry.writes;
+  const rename = fs.renameSync;
+  let failOnce = true;
+  t.mock.method(fs, "renameSync", (from, to) => {
+    if (to === takeoverPath(fixture.file) && failOnce) {
+      failOnce = false;
+      throw new Error("simulated restore journal failure");
+    }
+    return rename(from, to);
+  });
+
+  assert.throws(() => restoreClient("agy", { environmentOptions: fixture.environmentOptions }), /simulated restore journal failure/);
+  assert.deepEqual(fixture.snapshot(), before);
+  assert.deepEqual(fixture.registry.values, environment);
+  assert.equal(fixture.registry.writes, writes);
 });
 
 test("restoreAllClients reports agy recovery failure while preserving its prior configuration", t => {

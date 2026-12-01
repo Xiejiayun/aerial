@@ -169,7 +169,7 @@ function generationToChat(config, result) {
     if (thinking.thinkingLevel !== undefined && thinking.thinkingBudget !== undefined) invalid("Specify thinkingLevel or thinkingBudget, not both");
     if (thinking.thinkingLevel !== undefined) {
       const level = typeof thinking.thinkingLevel === "string" ? thinking.thinkingLevel.toLowerCase() : "";
-      if (!["minimal", "low", "medium", "high"].includes(level)) invalid("thinkingConfig.thinkingLevel is not supported");
+      if (!["minimal", "low", "medium", "high", "xhigh"].includes(level)) invalid("thinkingConfig.thinkingLevel is not supported");
       result.reasoning_effort = level;
     }
     if (thinking.thinkingBudget !== undefined) {

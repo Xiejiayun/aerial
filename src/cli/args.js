@@ -18,7 +18,7 @@ const commands = {
   setup: {
     codex: spec("setup codex [--model <id>] [--effort <level>] [--configure-only] [--verbose]", { values: ["--model", "--effort"], flags: ["--configure-only", "--verbose"] }),
     claude: spec("setup claude [--model <id>] [--effort <level>] [--configure-only] [--verbose]", { values: ["--model", "--effort"], flags: ["--configure-only", "--verbose"] }),
-    agy: spec("setup agy [--model <id>] [--configure-only] [--verbose]", { values: ["--model"], flags: ["--configure-only", "--verbose"] }),
+    agy: spec("setup agy [--model <id>] [--effort <level>] [--configure-only] [--verbose]", { values: ["--model", "--effort"], flags: ["--configure-only", "--verbose"] }),
     all: spec("setup all"), // Keep the actionable migration error in the handler.
     status: spec("setup status [--json]", { flags: ["--json"] }),
     restore: spec("setup restore <codex|claude|agy|all> --latest", { flags: ["--latest"], positional: 1 })

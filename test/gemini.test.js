@@ -244,6 +244,22 @@ test("catalog rate limits preserve retry metadata with a JSON native error", asy
   }
 });
 
+test("agy XHIGH reaches upstream as xhigh when the model supports it", async t => {
+  let inferenceCalls = 0;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes("copilot_internal")) return Response.json({ token: "thinking-token" });
+    if (String(url).endsWith("/models")) return Response.json({ data: [{ ...catalog[0], capabilities: { supports: { reasoning_effort: ["low", "medium", "high", "xhigh"] } } }] });
+    inferenceCalls++;
+    assert.equal(JSON.parse(Buffer.from(init.body).toString()).reasoning_effort, "xhigh");
+    return Response.json({ choices: [{ index: 0, message: { content: "ok" }, finish_reason: "stop" }] });
+  };
+  const base = await listen(t);
+  const r = await originalFetch(`${base}/v1beta/models/${model}:generateContent`, { method: "POST", headers, body: JSON.stringify({ ...input, generationConfig: { thinkingConfig: { thinkingLevel: "XHIGH" } } }) });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).candidates[0].content.parts[0].text, "ok");
+  assert.equal(inferenceCalls, 1);
+});
+
 test("unsupported thinking settings fail before an inference request", async t => {
   let inferenceCalls = 0;
   globalThis.fetch = async url => {
@@ -253,8 +269,10 @@ test("unsupported thinking settings fail before an inference request", async t =
     throw new Error("must not infer");
   };
   const base = await listen(t);
-  const r = await originalFetch(`${base}/v1beta/models/${model}:generateContent`, { method: "POST", headers, body: JSON.stringify({ ...input, generationConfig: { thinkingConfig: { thinkingBudget: 0 } } }) });
-  assert.equal(r.status, 400);
-  assert.match((await r.json()).error.message, /thinkingBudget: -1/);
+  for (const thinkingConfig of [{ thinkingBudget: 0 }, { thinkingLevel: "XHIGH" }]) {
+    const r = await originalFetch(`${base}/v1beta/models/${model}:generateContent`, { method: "POST", headers, body: JSON.stringify({ ...input, generationConfig: { thinkingConfig } }) });
+    assert.equal(r.status, 400);
+    assert.match((await r.json()).error.message, /thinkingBudget: -1/);
+  }
   assert.equal(inferenceCalls, 0);
 });

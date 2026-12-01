@@ -3,6 +3,7 @@ import { loadConfig } from "../../shared/config.js";
 import { configPath } from "../../shared/paths.js";
 import { restoreAllClients, restoreClient, setupClaude, setupCodex, setupAgy, setupStatus } from "../../setup/index.js";
 import {
+  assertValidAgyEffort,
   assertValidCodexEffort,
   assertValidEffort,
   chooseSetupEffort,
@@ -30,6 +31,7 @@ async function selectSetupOptions(target, route, args) {
   const explicitEffort = requiredArgValue(args, "--effort");
   if (explicitEffort !== undefined) {
     if (target === "Codex") assertValidCodexEffort(explicitEffort);
+    else if (target === "Antigravity CLI") assertValidAgyEffort(explicitEffort);
     else assertValidEffort(explicitEffort);
   }
   const selected = await chooseSetupModel({ target, route, explicitModel });
@@ -46,15 +48,11 @@ async function selectSetupOptions(target, route, args) {
     selectedModel = selected.choices.find((choice) => choice.id === selected.model);
     if (!selectedModel) throw new Error(`${selected.model} does not advertise the ${route} route required by ${target}. Run aerial probe and select an available model. Client configuration was not changed.`);
   }
-  if (target === "Antigravity CLI") {
-    console.log("Antigravity CLI effort: medium (verified built-in model preset).");
-    return { model: selected.model, effort: "medium" };
-  }
   const effortChoice = await chooseSetupEffort({
     target,
     explicitEffort,
     model: selected.model,
-    supportedEfforts: selectedModel?.supportedEfforts
+    supportedEfforts: selectedModel?.supportedEfforts ?? (target === "Antigravity CLI" && !configureOnly ? [] : undefined)
   });
   console.log(formatEffortSelection({
     target,
@@ -115,7 +113,7 @@ export async function runSetupCli(subcommand, rest, { environmentOptions } = {})
     }
     const result = isCodex
       ? setupCodex({ model: options.model, effort: options.effort, authCommand: codexAuthCommand() })
-      : isAgy ? setupAgy({ model: options.model, environmentOptions })
+      : isAgy ? setupAgy({ model: options.model, effort: options.effort, environmentOptions })
       : setupClaude({ model: options.model, effort: options.effort, models: options.models, apiKeyHelper: claudeApiKeyHelper() });
     const config = loadConfig();
     printSetupCompletionSummary({
