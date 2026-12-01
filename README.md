@@ -3,13 +3,14 @@
 [![CI](https://github.com/Xiejiayun/aerial/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Xiejiayun/aerial/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/@jiayunxie/aerial.svg)](https://www.npmjs.com/package/@jiayunxie/aerial)
 
-Aerial is a local GitHub Copilot gateway for Codex CLI, Claude Code, and Images API clients.
+Aerial is a local GitHub Copilot gateway for Codex CLI, Claude Code, Antigravity CLI (`agy`), and Images API clients.
 
 It runs on `127.0.0.1:18181` and stores your credentials locally. Requests are forwarded to GitHub Copilot using your own subscription. It is built for personal local use, not for public hosting or account sharing.
 
 | I want to… | Start here |
 | --- | --- |
 | Connect Codex CLI or Claude Code | [Quick Start](#quick-start) |
+| Use Copilot Gemini with Antigravity CLI or a Gemini API client | [Gemini API and agy configuration](https://github.com/Xiejiayun/aerial/blob/main/docs/usage.md#65-gemini-api-and-antigravity-cli) |
 | Generate or edit images | [Images API](#generate-and-edit-images) |
 | Upgrade an existing installation | [Update](#update) |
 | Move from the old outbound proxy mode | [Migration guide](#upgrading-from-outbound-proxy-mode) |
@@ -23,7 +24,7 @@ Requirements:
 - Node.js 20.18.1+
 - A GitHub account with an active Copilot subscription
 - Direct HTTPS access to GitHub and GitHub Copilot
-- For coding clients only: install Codex CLI and/or Claude Code. An Images API client needs neither.
+- For coding clients: install the client you use (Codex CLI, Claude Code, or Antigravity CLI). API clients need none of these.
 
 ```bash
 npm install -g @jiayunxie/aerial@latest
@@ -70,6 +71,7 @@ aerial service install
 Windows registration uses your current user with limited privileges. On Linux, run `aerial start` in a separate terminal and keep it open.
 
 If you only need the Images API, continue with [Generate And Edit Images](#generate-and-edit-images); coding-client setup is optional.
+For Copilot Gemini, follow the [Gemini API and agy configuration](https://github.com/Xiejiayun/aerial/blob/main/docs/usage.md#65-gemini-api-and-antigravity-cli). This provides Gemini native endpoints and a verified agy configuration; desktop Antigravity's built-in Agent is not verified.
 
 3. Configure the client you use:
 

@@ -20,31 +20,31 @@ of desktop and CLI support.
 
 ## Task 1: Request conversion
 
-- [ ] Add `src/proxy/gemini-request.js` and `test/gemini-request.test.js`.
-- [ ] Export `geminiToChat(payload, { model, stream = false })`; return a chat
+- [x] Add `src/proxy/gemini-request.js` and `test/gemini-request.test.js`.
+- [x] Export `geminiToChat(payload, { model, stream = false })`; return a chat
   completions body or throw an Error with `statusCode = 400`.
-- [ ] Cover multi-turn calls/results, inline images, system text, schemas,
+- [x] Cover multi-turn calls/results, inline images, system text, schemas,
   generation settings and unsupported-feature rejection.
-- [ ] Run `node --test test/gemini-request.test.js`.
+- [x] Run `node --test test/gemini-request.test.js`.
 
 ## Task 2: Response conversion
 
-- [ ] Add `src/proxy/gemini-response.js` and `test/gemini-response.test.js`.
-- [ ] Export `chatToGemini(payload, model)` and
+- [x] Add `src/proxy/gemini-response.js` and `test/gemini-response.test.js`.
+- [x] Export `chatToGemini(payload, model)` and
   `chatStreamToGemini(body, model, { sse = true } = {})`.
-- [ ] Cover fragmented UTF-8/SSE, text, parallel function arguments, usage,
+- [x] Cover fragmented UTF-8/SSE, text, parallel function arguments, usage,
   finish reasons, malformed streams, cancellation and JSON-array streaming.
-- [ ] Run `node --test test/gemini-response.test.js`.
+- [x] Run `node --test test/gemini-response.test.js`.
 
 ## Task 3: HTTP gateway and clients
 
-- [ ] Add `src/proxy/gemini.js`; integrate `src/proxy/server.js` with native
+- [x] Add `src/proxy/gemini.js`; integrate `src/proxy/server.js` with native
   route-specific auth and errors, keeping the OpenAI models list unchanged.
-- [ ] Add `test/gemini.test.js` for native HTTP transport, auth, limits,
+- [x] Add `test/gemini.test.js` for native HTTP transport, auth, limits,
   model discovery, retries, cancellation and query-key redaction.
-- [ ] Add usage instructions and test an isolated Antigravity CLI. Record
+- [x] Add usage instructions and test an isolated Antigravity CLI. Record
   desktop findings with their practical limits.
-- [ ] Run `node scripts/check-syntax.js`, `npm test`,
+- [x] Run `node scripts/check-syntax.js`, `npm test`,
   `node scripts/verify-package.mjs`, `node scripts/verify-secrets.mjs`.
 - [ ] Review the final diff, commit, push `user/jiaxie/copilot-gemini-agy`,
   and use `gh pr create --base main --body-file <reviewed-body-file>`.

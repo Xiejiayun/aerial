@@ -9,7 +9,7 @@ uncommitted cleanup out of this branch.
 
 ## API and implementation
 
-- Add authenticated `/v1beta/models` and `/v1/models` Gemini model resource routes
+- Add authenticated `/v1beta/models` and per-model Gemini resource routes
   without replacing the existing OpenAI `/v1/models` list. The native list is
   `/v1beta/models`; per-model generation methods accept both v1 and v1beta.
 - Support `generateContent`, `streamGenerateContent`, and `countTokens`, plus
@@ -45,3 +45,20 @@ do not change or restart the user's existing service.
 
 Sources: https://antigravity.google/docs/install/?tab=cli#point-the-cli-to-a-custom-endpoint
 and https://antigravity.google/docs/settings/?tab=cli#custommodelsconfig-and-gcp.
+
+## Acceptance evidence (2026-12-01)
+
+Official Windows agy 1.5.20 was downloaded to a temporary directory and its
+SHA-512 verified. With isolated client/config directories and a second Aerial
+server on an ephemeral loopback port, Copilot `gemini-4-neon` returned
+`AERIAL_AGY_OK` through agy. A separate run called `read_file`, read a temporary
+fixture and returned its exact contents after two upstream inference requests.
+Both CLI runs reported SUCCESS. The user's running service was unchanged.
+
+The working client setting is `modelName: "gemini-api://gemini-4-neon"` together
+with `GOOGLE_GEMINI_BASE_URL` set to the Aerial origin. `supportsThinking: true`
+makes agy send `thinkingBudget: -1`; disabling thinking makes it send budget 0,
+which this Copilot model rejects. The gateway reports that incompatibility.
+
+Desktop Antigravity App/IDE native Agent configuration remains unverified.
+Public CLI configuration instructions do not establish desktop support.
