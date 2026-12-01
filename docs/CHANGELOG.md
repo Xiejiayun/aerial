@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-01
+
+### Added
+
+- Expose Copilot Gemini chat models through native Gemini model discovery, generation and streaming routes. Translate text, inline images, system instructions, structured output and multi-turn function calls. `countTokens` returns a local estimate.
+- Add `aerial setup agy` on Windows with connection verification, settings backups, persistent user environment configuration, paired restore and edit-preserving teardown. Status and doctor now recognize configured agy clients.
+
+### Compatibility
+
+- Automatic agy setup currently selects the verified `Gemini 4 Neon (Medium)` preset (`gemini-4-neon`). Other models and platforms use the documented session-specific configuration.
+- Setup persists `GEMINI_API_KEY` and `GOOGLE_GEMINI_BASE_URL` for the Windows user, affecting other Gemini clients. Reopen the terminal application before running `agy`; rerun setup after changing the local key or gateway address.
+- Antigravity CLI has been verified with a real Copilot conversation and tool call. Desktop Antigravity's built-in Agent custom-endpoint integration remains unverified.
+
+### Documentation
+
+- Clarify npm installation, upgrades, background-service refresh, executable-path troubleshooting and migration from removed outbound proxy support.
+
 ## [0.4.1]
 
 ### Breaking change: outbound proxies
