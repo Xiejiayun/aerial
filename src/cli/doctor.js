@@ -73,17 +73,15 @@ function buildAuthChecks(setup, gateway) {
 
 function buildClientChecks(setup) {
   const checks = [];
-  const codex = setup.clients.codex;
-  const claude = setup.clients.claude;
-  const aerialCodex = codex.state === "aerial";
-  const aerialClaude = claude.state === "aerial";
-  for (const client of [codex, claude]) {
+  const clients = Object.values(setup.clients);
+  const wiredClients = clients.filter(client => client.state === "aerial");
+  for (const client of clients) {
     if (client.state.startsWith("aerial") && client.conflicts?.length) checks.push({
       id: `clients.${client.target}.overrides`, ok: false, severity: "fail",
       message: `${client.conflicts.map(item => `${item.source}.${item.key}`).join(", ")}. ${client.migration}.`
     });
   }
-  if (!aerialCodex && !aerialClaude) {
+  if (!wiredClients.length) {
     checks.push({
       id: "clients.aerial_client",
       ok: false,
@@ -92,7 +90,7 @@ function buildClientChecks(setup) {
       ...clientRepairs(setup)
     });
   } else {
-    const wired = [aerialCodex && "codex", aerialClaude && "claude"].filter(Boolean).join(", ");
+    const wired = wiredClients.map(client => client.target).join(", ");
     checks.push({ id: "clients.aerial_client", ok: true, severity: "info", message: `Client wired to Aerial: ${wired}.` });
   }
   return checks;

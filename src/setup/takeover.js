@@ -72,6 +72,8 @@ function editClient(target, text, edits, baseline) {
 }
 
 export function dependsOnAerial(target, doc) {
+  if (target === "agy") return Object.hasOwn(doc.customModelsConfig?.customModels || {}, "aerial")
+    || doc.model === "Aerial Gemini";
   if (target === "codex") {
     const provider = doc.model_providers?.aerial;
     return doc.model_provider === "aerial" || doc.profile === "aerial"
@@ -105,6 +107,10 @@ function legacyBaseline(target, text, backups) {
         for (const key of ["model_provider", "model", "model_reasoning_effort"]) remove("profiles", name, key);
       }
     }
+  } else if (target === "agy") {
+    if (doc.model === "Aerial Gemini" || doc.model === "aerial") remove("model");
+    if (doc.modelProvider === "gemini") remove("modelProvider");
+    remove("customModelsConfig", "customModels", "aerial");
   } else {
     const modelKey = claudeModelSettingsKey(doc.model);
     if (modelKey) remove("modelSettings", modelKey, "effortLevel");
@@ -133,11 +139,18 @@ function readState(target, file) {
   return state;
 }
 
-export function writeClientTakeover({ target, file, original, next, backups = [] }) {
+export function writeClientTakeover({ target, file, original, next, backups = [], resetBaseline = false }) {
   parseClient(target, next);
   let state = readState(target, file);
-  if (!state || !dependsOnAerial(target, parseClient(target, original))) {
-    const baseline = dependsOnAerial(target, parseClient(target, original))
+  const current = parseClient(target, original);
+  // agy uses a built-in model preset shared with ordinary Google users. Its
+  // saved takeover, not that preset alone, establishes Aerial ownership.
+  const managed = target === "agy" ? state && [state.applied, state.pending].filter(value => value !== null).some(value => {
+    const applied = parseClient(target, value);
+    return current.modelProvider === applied.modelProvider && current.model === applied.model;
+  }) : dependsOnAerial(target, current);
+  if (!state || !managed || resetBaseline) {
+    const baseline = target !== "agy" && dependsOnAerial(target, current)
       ? legacyBaseline(target, original, backups)
       : { original, source: original === null ? "absent" : "original" };
     state = { schema: SCHEMA, target, file: path.resolve(file), ...baseline, applied: original, pending: null };

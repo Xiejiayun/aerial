@@ -4,13 +4,14 @@ import { logEvent } from "../shared/log.js";
 import { atomicWriteFile } from "../shared/utils.js";
 import { writePrivateFile } from "../shared/paths.js";
 import { CLIENTS, validateClientContent } from "./clients.js";
-import { detachClientTakeover } from "./takeover.js";
+import { detachClientTakeover, takeoverPath, dependsOnAerial } from "./takeover.js";
+import { restoreAgyEnvironment, detachAgyEnvironment } from "./agy.js";
 
 const PRE_RESTORE_PREFIX = ".aerial-pre-restore-";
 
 function clientDescriptor(target) {
   const descriptor = CLIENTS[target];
-  if (!descriptor) throw new Error(`Unknown restore target: ${target}. Use codex, claude, or all.`);
+  if (!descriptor) throw new Error(`Unknown restore target: ${target}. Use codex, claude, agy, or all.`);
   return descriptor;
 }
 
@@ -39,7 +40,7 @@ function resolveRestoreMode(writePath, backupPath, targetExisted) {
   return preserved & 0o600;
 }
 
-export function restoreClient(target, { now = () => new Date() } = {}) {
+export function restoreClient(target, { now = () => new Date(), environmentOptions } = {}) {
   const file = clientFile(target);
   const writePath = resolveWritePath(file);
   const latest = findLatestBackup(file);
@@ -54,9 +55,11 @@ export function restoreClient(target, { now = () => new Date() } = {}) {
   }
   validateClientContent(clientDescriptor(target), backupContent, "Restore aborted: backup");
   const targetExisted = fs.existsSync(writePath);
+  const previous = target === "agy" && targetExisted ? fs.readFileSync(writePath) : null;
   const mode = resolveRestoreMode(writePath, latest.path, targetExisted);
   let snapshot;
   const writeOpts = mode !== undefined ? { mode } : undefined;
+  let written = false;
   try {
     if (targetExisted) {
       const stamp = now().toISOString().replace(/[:.]/g, "-");
@@ -64,7 +67,13 @@ export function restoreClient(target, { now = () => new Date() } = {}) {
       writePrivateFile(snapshot, fs.readFileSync(writePath));
     }
     atomicWriteFile(writePath, backupContent, writeOpts);
+    written = true;
+    if (target === "agy") restoreAgyEnvironment(file, latest.path, environmentOptions);
   } catch (err) {
+    if (target === "agy" && written) {
+      if (previous !== null) writePrivateFile(writePath, previous);
+      else fs.unlinkSync(writePath);
+    }
     if (err.code === "EXDEV") {
       throw new Error(`Restore failed: backup and target on different filesystems (EXDEV). File: ${writePath}. Move the backup next to the target and retry.`);
     }
@@ -87,12 +96,34 @@ export function restoreAllClients(opts) {
   return { ok, results };
 }
 
-export function detachAllClients() {
+export function detachAllClients({ environmentOptions } = {}) {
   const results = {};
   for (const target of Object.keys(CLIENTS)) {
     try {
       const file = clientFile(target);
-      results[target] = detachClientTakeover({ target, file, backups: backupPathsFor(file) });
+      if (target === "agy") {
+        const previous = fs.existsSync(file) ? fs.readFileSync(file) : null;
+        const stateFile = takeoverPath(file);
+        const previousState = fs.existsSync(stateFile) ? fs.readFileSync(stateFile) : null;
+        if (previous !== null && !fs.existsSync(`${file}.aerial-env.json`)) {
+          let doc;
+          try { doc = JSON.parse(previous.toString("utf8")); } catch { throw new Error("agy configuration is invalid. Repair it before teardown."); }
+          if (previousState !== null || doc && typeof doc === "object" && dependsOnAerial(target, doc)) {
+            throw new Error("agy still references Aerial but its user environment recovery journal is missing. Restore the original Gemini user environment and remove the Aerial agy settings before teardown.");
+          }
+        }
+        try {
+          const result = detachClientTakeover({ target, file, backups: backupPathsFor(file) });
+          const environment = detachAgyEnvironment(file, environmentOptions);
+          results[target] = { ...result, environment };
+        } catch (error) {
+          if (previous !== null) writePrivateFile(file, previous);
+          if (previousState !== null) writePrivateFile(stateFile, previousState);
+          throw error;
+        }
+      } else {
+        results[target] = detachClientTakeover({ target, file, backups: backupPathsFor(file) });
+      }
     } catch (error) { results[target] = { target, ok: false, error: error.message }; }
   }
   return { ok: Object.values(results).every(result => result.ok), results };

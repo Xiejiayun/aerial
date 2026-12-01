@@ -130,6 +130,143 @@ To skip the prompts, pass `--model <messages-model-id>` and/or `--effort <low|me
 
 Explicit efforts remain client-controlled and are only adjusted to advertised upstream capabilities. Aerial's default-effort injection applies to recognized Opus model families.
 
+## 6.5 Gemini API And Antigravity CLI
+
+On Windows, configure Antigravity CLI like the other coding clients:
+
+```powershell
+aerial setup agy
+# Or select a model explicitly:
+aerial setup agy --model gemini-4-neon
+```
+
+Setup lists Copilot Gemini chat models, checks the local server and sends one
+brief native Gemini request before changing client settings. It backs up
+`~/.gemini/antigravity-cli/settings.json`, preserves unrelated settings, and
+selects the Aerial model. It also persists `GEMINI_API_KEY` and
+`GOOGLE_GEMINI_BASE_URL` in the Windows **user environment**. These variables
+apply to other Gemini clients launched by your user as well.
+
+Close and reopen the terminal application, then run `agy` directly. Existing
+shells retain their previous environment. After rotating the Aerial API key or
+changing its host/port, rerun setup. agy does not provide a persistent key-helper
+setting; the local key is stored in the user environment, never printed by setup.
+
+```powershell
+aerial setup status --json
+aerial setup restore agy --latest
+```
+
+Explicit restore restores the latest settings backup and its matching user
+environment snapshot. `aerial teardown` restores the original settings and
+environment values while preserving later edits; it keeps the service installed
+if recovery cannot safely complete. Recovery journals alongside the agy settings
+contain prior environment values and should remain private. For deliberate
+offline configuration use `aerial setup agy --model <id> --configure-only`;
+`--verbose` shows configuration paths without printing keys. agy setup uses the
+verified `Gemini 4 Neon (Medium)` built-in preset and does not accept a persistent
+`--effort` option. Automatic setup currently supports `gemini-4-neon`; use the
+session-specific configuration below for other models.
+
+Automatic persistent environment setup is currently Windows-only. For macOS,
+Linux, or a session that should leave the user environment unchanged, use the
+manual session-specific configuration below.
+
+Aerial exposes Copilot's Gemini chat models through the Gemini native API on the
+same local server. Run `aerial login` and start Aerial first, then discover the
+models available to your account:
+
+```bash
+curl http://127.0.0.1:18181/v1beta/models \
+  -H "x-goog-api-key: $(aerial key print)"
+```
+
+The native list contains only Gemini models advertising Copilot Chat Completions
+support. Model availability is dynamic; `gemini-4-neon` is the model used in the
+examples below. `GET /v1/models` retains its existing OpenAI-compatible format.
+
+Save the following as `aerial-agy.json` for Antigravity CLI (`agy`):
+
+```json
+{
+  "modelProvider": "gemini",
+  "customModelsConfig": {
+    "customModels": {
+      "aerial": {
+        "modelName": "gemini-api://gemini-4-neon",
+        "label": "Aerial Gemini",
+        "maxTokens": 128000,
+        "modelFeatures": {
+          "supportsImages": true,
+          "supportsVideo": false,
+          "supportsAudio": false,
+          "supportsPdf": false,
+          "supportsThinking": true,
+          "supportsToolCalls": true
+        },
+        "toolFormatterType": "TOOL_FORMATTER_TYPE_NONE"
+      }
+    }
+  }
+}
+```
+
+Launch with session-specific settings in PowerShell:
+
+```powershell
+$env:GEMINI_API_KEY = (aerial key print)
+$env:GOOGLE_GEMINI_BASE_URL = "http://127.0.0.1:18181"
+agy --settings ./aerial-agy.json --model aerial
+```
+
+Or in a POSIX shell:
+
+```bash
+GEMINI_API_KEY="$(aerial key print)" \
+GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:18181 \
+agy --settings ./aerial-agy.json --model aerial
+```
+
+Keep the base URL at the server origin, without `/v1beta` or a model path, and
+retain the `gemini-api://` prefix in `modelName`. `--settings` selects this file
+for the session without replacing your normal agy settings. The native tool
+formatter preserves structured function calls. Keep `supportsThinking: true`:
+agy then requests the model's default thinking with `thinkingBudget: -1`;
+setting it to false requests disabled thinking, which Copilot's tested Gemini
+model rejects. Adjust the model ID and context limit to the live catalog when
+using another model.
+
+Official agy 1.5.20 completed a real Copilot Gemini conversation and a `read_file`
+tool call with its result returned to the model through this configuration.
+The desktop Antigravity app's built-in Agent has no verified
+custom-endpoint configuration here. You can run agy in its terminal; that does
+not configure the desktop Agent. See the official
+[custom endpoint instructions](https://antigravity.google/docs/install/?tab=cli#point-the-cli-to-a-custom-endpoint)
+and [custom model settings](https://antigravity.google/docs/settings/?tab=cli#custommodelsconfig-and-gcp).
+
+For other Gemini clients, send `POST /v1beta/models/<id>:generateContent`,
+`:streamGenerateContent?alt=sse`, or `:countTokens`; the same per-model routes
+also accept `/v1/models/<id>`. Streaming without `alt=sse` returns a streamed
+JSON array. Native routes accept the local Aerial key through `x-goog-api-key`,
+`?key=`, or the existing Aerial auth headers. For example:
+
+```bash
+curl http://127.0.0.1:18181/v1beta/models/gemini-4-neon:generateContent \
+  -H "x-goog-api-key: $(aerial key print)" \
+  -H "Content-Type: application/json" \
+  -d '{"contents":[{"role":"user","parts":[{"text":"Say hello."}]}]}'
+```
+
+Text, system instructions, inline PNG/JPEG/WebP/GIF images, multi-turn function
+calls/results, generation parameters and JSON output are translated to Copilot
+Chat Completions. `thinkingLevel` maps to the model's supported reasoning effort;
+`thinkingBudget: -1` leaves that choice to the model. Exact positive thinking
+budgets, hosted files, caching, Google search/code execution, custom safety
+settings, audio, video and PDF input are unsupported and return explicit errors.
+`countTokens` returns a local estimate with `x-aerial-token-count: estimate`, not
+a Google tokenizer result. Requests use your Copilot subscription and model
+allowance.
+
 ## 7. Verify
 
 ```bash
@@ -167,6 +304,8 @@ For image/API use, `aerial status --gateway` and `aerial doctor --gateway` check
 | `POST /v1/responses`, `/v1/messages`, `/v1/chat/completions` | required | 401 if key missing/invalid; otherwise proxied to Copilot |
 | `POST /v1/images/generations`, `/v1/images/edits` | required | Images API passthrough, including generation JSON, edit JSON/multipart, and upstream JSON/SSE responses |
 | `POST /v1/messages/count_tokens` | required | Local input estimate, including system prompts, tools, messages, and tool results; malformed JSON returns 400 |
+| `GET /v1beta/models`, `/v1beta/models/<id>` | required | Gemini native model list/get for Copilot Gemini chat models; per-model GET also accepts `/v1/models/<id>` |
+| `POST /v1beta/models/<id>:generateContent`, `:streamGenerateContent`, `:countTokens` | required | Gemini native generation, streaming and local token estimates; per-model POST also accepts `/v1/models/<id>` |
 
 Token counts are estimates (`x-aerial-token-count: estimate`), not an upstream
 tokenizer result or a guarantee that the request fits the context window. Aerial

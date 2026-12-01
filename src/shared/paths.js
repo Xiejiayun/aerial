@@ -22,6 +22,10 @@ export function claudeSettingsFile() {
   return path.join(process.env.CLAUDE_CONFIG_DIR?.trim() ? path.resolve(process.env.CLAUDE_CONFIG_DIR) : path.join(os.homedir(), ".claude"), "settings.json");
 }
 
+export function agySettingsFile() {
+  return path.join(os.homedir(), ".gemini", "antigravity-cli", "settings.json");
+}
+
 export function configPath() {
   return path.join(configDir(), "config.json");
 }

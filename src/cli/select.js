@@ -4,6 +4,7 @@ import { proxyModels } from "../proxy/index.js";
 import { readJsonSafely } from "../shared/utils.js";
 import { modelsForRoute } from "../proxy/models.js";
 import { codexStatus, claudeStatus } from "../setup/clients.js";
+import { agyStatus, isAgySetupModel } from "../setup/agy.js";
 import { claudeSetupEfforts, resolveClaudeSetupEffort } from "../setup/claude-model.js";
 import { requestFailure } from "./errors.js";
 import {
@@ -239,7 +240,7 @@ export async function discoverModelsForRoute(route) {
 
 function currentModelFor(target) {
   try {
-    const status = target === "Codex" ? codexStatus() : claudeStatus();
+    const status = target === "Codex" ? codexStatus() : target === "Antigravity CLI" ? agyStatus() : claudeStatus();
     return typeof status.model === "string" ? (status.upstreamModel || status.model) : undefined;
   } catch {
     return undefined;
@@ -294,7 +295,8 @@ export async function chooseSetupModel({
   output: outputStream = output
 } = {}) {
   if (explicitModel) return { model: explicitModel, choices: [], source: "explicit" };
-  const raw = await discoverModelsForRoute(route);
+  const discovered = await discoverModelsForRoute(route);
+  const raw = target === "Antigravity CLI" ? discovered.filter(model => isAgySetupModel(model.id)) : discovered;
   if (!raw.length) {
     throw new Error(`No Copilot models currently advertise the ${route} route needed by ${target}. Run \`aerial probe\` to inspect the full model list.`);
   }

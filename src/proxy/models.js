@@ -37,7 +37,8 @@ export function aerialRoutes(model) {
 
 export function modelsForRoute(models, route) {
   return models
-    .filter((model) => typeof model?.id === "string" && aerialRoutes(model).includes(route))
+    .filter((model) => typeof model?.id === "string" && aerialRoutes(model).includes(route === "gemini" ? "chat" : route)
+      && (route !== "gemini" || /^gemini-/i.test(model.id)))
     .map((model) => {
       const supportedEfforts = supportedReasoningEfforts(model);
       return {

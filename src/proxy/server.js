@@ -5,6 +5,7 @@ import { proxyChatCompletions, proxyMessages, proxyModels, proxyResponses, local
 import { proxyImageEdits, proxyImageGenerations } from "./images.js";
 import { readGitHubToken } from "../shared/auth.js";
 import { logEvent } from "../shared/log.js";
+import { geminiAuthHeaders, geminiError, isGeminiPath, proxyGemini } from "./gemini.js";
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
 
@@ -151,10 +152,14 @@ async function handle(fetchRequest, runtime = {}) {
     return modelsRouteOrUpstreamAuthFailed(fetchRequest);
   }
 
-  if (!runtime.localAuthValidated && !validateLocalAuth(Object.fromEntries(fetchRequest.headers), config)) {
+  const nativeGemini = isGeminiPath(url.pathname);
+  const authHeaders = nativeGemini ? geminiAuthHeaders(Object.fromEntries(fetchRequest.headers), fetchRequest.url) : Object.fromEntries(fetchRequest.headers);
+  if (!runtime.localAuthValidated && !validateLocalAuth(authHeaders, config)) {
+    if (nativeGemini) return geminiError(401, "Invalid or missing Aerial API key");
     return json(401, { error: { type: "authentication_error", message: "Invalid or missing Aerial API key" } });
   }
 
+  if (nativeGemini) return proxyGemini(fetchRequest);
   if (fetchRequest.method === "POST" && url.pathname === "/v1/responses") return proxyResponses(fetchRequest);
   if (fetchRequest.method === "POST" && url.pathname === "/v1/messages") return proxyMessages(fetchRequest);
   if (fetchRequest.method === "POST" && url.pathname === "/v1/messages/count_tokens") return localCountTokens(fetchRequest);
@@ -197,18 +202,22 @@ async function writeNodeResponse(res, fetchResponse, signal) {
 export function createServer(runtime = {}) {
   const server = http.createServer(async (req, res) => {
     const started = Date.now();
+    // Gemini REST accepts ?key=. Keep all query parameters out of access logs.
+    const requestPath = (req.url || "/").split("?")[0];
+    const nativeGemini = isGeminiPath(requestPath);
     const controller = new AbortController();
     res.on("close", () => controller.abort());
     try {
-      logEvent("request_start", { method: req.method, path: req.url });
+      logEvent("request_start", { method: req.method, path: requestPath });
       let localAuthValidated = false;
       let config;
       if (!publicRoute(req)) {
         config = loadConfig();
-        if (!validateLocalAuth(nodeHeaderObject(req.headers), config)) {
-          const fetchResponse = json(401, { error: { type: "authentication_error", message: "Invalid or missing Aerial API key" } });
+        const headers = nodeHeaderObject(req.headers);
+        if (!validateLocalAuth(nativeGemini ? geminiAuthHeaders(headers, req.url) : headers, config)) {
+          const fetchResponse = nativeGemini ? geminiError(401, "Invalid or missing Aerial API key") : json(401, { error: { type: "authentication_error", message: "Invalid or missing Aerial API key" } });
           await writeNodeResponse(res, fetchResponse, controller.signal);
-          logEvent("request_end", { method: req.method, path: req.url, status: fetchResponse.status, ms: Date.now() - started });
+          logEvent("request_end", { method: req.method, path: requestPath, status: fetchResponse.status, ms: Date.now() - started });
           return;
         }
         localAuthValidated = true;
@@ -218,19 +227,23 @@ export function createServer(runtime = {}) {
       const fetchResponse = await handle(fetchRequest, { ...runtime, localAuthValidated, config });
       await writeNodeResponse(res, fetchResponse, controller.signal);
       if (controller.signal.aborted && !res.writableFinished) {
-        logEvent("request_aborted", { method: req.method, path: req.url, ms: Date.now() - started });
+        logEvent("request_aborted", { method: req.method, path: requestPath, ms: Date.now() - started });
         return;
       }
-      logEvent("request_end", { method: req.method, path: req.url, status: fetchResponse.status, ms: Date.now() - started });
+      logEvent("request_end", { method: req.method, path: requestPath, status: fetchResponse.status, ms: Date.now() - started });
     } catch (error) {
       if (error.name === "AbortError" || res.destroyed || controller.signal.aborted) {
-        logEvent("request_aborted", { method: req.method, path: req.url, ms: Date.now() - started });
+        logEvent("request_aborted", { method: req.method, path: requestPath, ms: Date.now() - started });
         return;
       }
       const status = error.statusCode || (error.message?.includes("Missing GitHub token") ? 503 : 500);
-      logEvent("request_end", { method: req.method, path: req.url, status, ms: Date.now() - started, error: error.message });
+      logEvent("request_end", { method: req.method, path: requestPath, status, ms: Date.now() - started, error: nativeGemini ? "Gemini request failed" : error.message });
       if (res.headersSent || res.writableEnded) {
         if (!res.destroyed) res.destroy(error);
+        return;
+      }
+      if (nativeGemini) {
+        await writeNodeResponse(res, geminiError(status, status === 413 ? "Request body exceeds the 32 MiB limit." : "The Gemini gateway could not complete the request."), controller.signal);
         return;
       }
       res.statusCode = status;
@@ -244,9 +257,9 @@ export function createServer(runtime = {}) {
     // error listener until it closes, including while sending the rejection.
     socket.on("error", (error) => {
       socket.destroy();
-      logEvent("websocket_socket_error", { path: req.url, code: error.code, error: error.message });
+      logEvent("websocket_socket_error", { path: (req.url || "/").split("?")[0], code: error.code, error: error.message });
     });
-    logEvent("websocket_unsupported", { path: req.url });
+    logEvent("websocket_unsupported", { path: (req.url || "/").split("?")[0] });
     socket.end("HTTP/1.1 501 Not Implemented\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"error\":{\"type\":\"not_implemented\",\"message\":\"Aerial does not expose a client WebSocket. Use HTTP POST /v1/responses; the upstream ws:/responses path is an internal opt-in transport (AERIAL_RESPONSES_WEBSOCKET=on) and is never proxied to clients.\"}}");
   });
 

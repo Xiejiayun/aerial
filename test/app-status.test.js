@@ -36,6 +36,15 @@ function makeService({ supported = true, loaded = false, healthAerial = false } 
   };
 }
 
+test("an agy-only setup counts as a configured coding client and reports a stale shell", () => {
+  const setup = makeSetup({ codexState: "missing", claudeState: "missing" });
+  setup.clients.agy = { target: "agy", state: "aerial", restartRequired: true };
+  const status = computeAppStatus(setup, makeService({ loaded: true, healthAerial: true }));
+  assert.equal(status.ok, true);
+  assert.equal(status.clientReady, true);
+  assert.ok(status.hints.some(hint => /new terminal.*agy/.test(hint)));
+});
+
 test("foreground healthy: ok=true and service install goes to hints not nextSteps", () => {
   const s = computeAppStatus(makeSetup(), makeService({ loaded: false, healthAerial: true }));
   assert.equal(s.ok, true, "foreground healthy must report ok=true");

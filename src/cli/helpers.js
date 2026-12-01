@@ -52,13 +52,14 @@ export function parseConfigHost(value) {
 export function computeAppStatus(setup, service, { gateway = false } = {}) {
   const githubTokenPresent = setup.auth.github_token.source !== "missing";
   const apiKeyPresent = setup.auth.api_key.exists;
-  const hasAerialClient = setup.clients.codex.state === "aerial" || setup.clients.claude.state === "aerial";
+  const hasAerialClient = Object.values(setup.clients).some(client => client.state === "aerial");
   const serviceHealthy = service.health?.aerial === true && service.service?.reason !== "status_query_failed";
   const conflicts = Object.values(setup.clients).filter(client => client.state.startsWith("aerial") && client.conflicts?.length);
   const gatewayReady = apiKeyPresent && githubTokenPresent && serviceHealthy;
   const clientReady = hasAerialClient && !conflicts.length;
   const ok = gatewayReady && (gateway || clientReady);
   const { nextSteps, hints } = serviceGuidance(service);
+  if (setup.clients.agy?.restartRequired) hints.push("Open a new terminal application to load the agy user environment, then run agy.");
   const setupCommands = preferredClientTargets(setup).map(target => `aerial setup ${target}`).join(" or ");
   if (!githubTokenPresent) nextSteps.push("run: aerial login");
   if (!gateway && !hasAerialClient) nextSteps.push(`run: ${setupCommands}`);

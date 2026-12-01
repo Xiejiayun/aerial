@@ -12,6 +12,8 @@ import { codexAuthCommand, claudeApiKeyHelper, isAerialKeyHelper } from "./auth-
 import { localBaseUrl } from "../shared/urls.js";
 import { claudeNativeModel, claudeModelSettingsKey, claudeSavedEffort, resolveClaudeSetupEffort } from "./claude-model.js";
 import { assertClaudeEnvironment, claudeEnvForAerial, claudeEnvironmentConflicts, claudeSettingsConflicts, claudeModelOverrides } from "./claude-conflicts.js";
+import { agySettingsFile } from "../shared/paths.js";
+import { agyStatus } from "./agy.js";
 
 const DEFAULT_CODEX_AUTH = Object.freeze({
   command: "aerial",
@@ -229,5 +231,6 @@ export const CLIENTS = Object.freeze({
     status: claudeStatus,
     format: "JSON",
     parse: JSON.parse
-  })
+  }),
+  agy: Object.freeze({ target: "agy", file: agySettingsFile, status: agyStatus, format: "JSON", parse: JSON.parse })
 });
