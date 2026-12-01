@@ -1,6 +1,6 @@
 {
   "name": "@jiayunxie/aerial",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Local GitHub Copilot gateway for coding CLIs and image APIs.",
   "type": "module",
   "private": false,
