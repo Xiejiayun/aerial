@@ -8,12 +8,15 @@ import { agyStatus, isAgySetupModel } from "../setup/agy.js";
 import { claudeSetupEfforts, resolveClaudeSetupEffort } from "../setup/claude-model.js";
 import { requestFailure } from "./errors.js";
 import {
+  AGY_EFFORT_VALUES,
   CODEX_EFFORT_VALUES,
   DEFAULT_EFFORT,
   EFFORT_VALUES,
   assertValidCodexEffort,
+  assertValidAgyEffort,
   assertValidEffort,
   normalizeCodexEffort,
+  normalizeAgyEffort,
   normalizeEffort,
   resolveClaudeEffort,
   resolveCodexEffort
@@ -21,12 +24,15 @@ import {
 
 export { modelsForRoute } from "../proxy/models.js";
 export {
+  AGY_EFFORT_VALUES,
   CODEX_EFFORT_VALUES,
   DEFAULT_EFFORT,
   EFFORT_VALUES,
   assertValidCodexEffort,
+  assertValidAgyEffort,
   assertValidEffort,
   normalizeCodexEffort,
+  normalizeAgyEffort,
   normalizeEffort,
   resolveClaudeEffort,
   resolveCodexEffort
@@ -37,6 +43,7 @@ const GPT_VERSION_RE = /^gpt-(\d+)(?:\.(\d+))?/i;
 const STABLE_GPT_RE = /^gpt-\d+(?:\.\d+)?$/i;
 const CODEX_EFFORT_USAGE = "<minimal|low|medium|high|xhigh|max|ultra>";
 const CLAUDE_EFFORT_USAGE = "<low|medium|high|xhigh|max|ultracode>";
+const AGY_EFFORT_USAGE = "<low|medium|high|xhigh>";
 
 const CLEAR_LINE = "\x1b[2K";
 const CURSOR_UP = "\x1b[1A";
@@ -249,9 +256,10 @@ function currentModelFor(target) {
 
 function currentEffortFor(target) {
   try {
-    const status = target === "Codex" ? codexStatus() : claudeStatus();
+    const status = target === "Codex" ? codexStatus() : target === "Antigravity CLI" ? agyStatus() : claudeStatus();
     if (typeof status.effort !== "string") return undefined;
-    return target === "Codex" ? normalizeCodexEffort(status.effort) : normalizeEffort(status.effort);
+    return target === "Codex" ? normalizeCodexEffort(status.effort)
+      : target === "Antigravity CLI" ? normalizeAgyEffort(status.effort) : normalizeEffort(status.effort);
   } catch {
     return undefined;
   }
@@ -278,7 +286,7 @@ export function normalizeCodexEffortCandidates(values) {
 }
 
 function effortUsage(target, candidates, restricted) {
-  if (!restricted) return target === "Codex" ? CODEX_EFFORT_USAGE : CLAUDE_EFFORT_USAGE;
+  if (!restricted) return target === "Codex" ? CODEX_EFFORT_USAGE : target === "Antigravity CLI" ? AGY_EFFORT_USAGE : CLAUDE_EFFORT_USAGE;
   return `<${candidates.join("|")}>`;
 }
 
@@ -367,13 +375,22 @@ export async function chooseSetupEffort({
   output: outputStream = output
 } = {}) {
   const isCodex = target === "Codex";
+  const isAgy = target === "Antigravity CLI";
+  const agyCatalogEfforts = Array.isArray(supportedEfforts) ? supportedEfforts.map(normalizeAgyEffort) : [];
   const restrictedEfforts = isCodex
     ? normalizeCodexEffortCandidates(supportedEfforts)
+    : isAgy ? AGY_EFFORT_VALUES.filter(value => agyCatalogEfforts.includes(value))
     : claudeSetupEfforts(model, supportedEfforts);
   const restricted = restrictedEfforts.length > 0;
-  const globalEfforts = isCodex ? CODEX_EFFORT_VALUES : [];
+  const globalEfforts = isCodex ? CODEX_EFFORT_VALUES : isAgy && supportedEfforts === undefined ? AGY_EFFORT_VALUES : [];
   const candidates = restricted ? restrictedEfforts : globalEfforts;
+  if (isAgy && !candidates.length) throw new Error(`No compatible Antigravity CLI reasoning effort is advertised for ${model || "this model"}.`);
   if (explicitEffort !== undefined) {
+    if (isAgy) {
+      const requested = assertValidAgyEffort(explicitEffort);
+      if (!candidates.includes(requested)) throw new Error(`${model || "This model"} does not support --effort ${requested}. Choose: ${candidates.join(", ")}.`);
+      return { effort: requested, source: "explicit", displayed: false, supportedEfforts: restricted ? candidates : undefined };
+    }
     if (isCodex) {
       const requested = assertValidCodexEffort(explicitEffort);
       const resolved = resolveCodexEffort(requested, supportedEfforts);
@@ -399,10 +416,11 @@ export async function chooseSetupEffort({
   }
   if (!candidates.length) return { effort: undefined, source: "model_default", reason: "no_verified_persistent_effort", displayed: false };
   const shouldPrompt = prompt === undefined ? Boolean(inputStream.isTTY) : prompt;
+  const current = shouldPrompt || isAgy ? currentEffortFor(target) : undefined;
   if (!shouldPrompt) {
-    return { effort: defaultEffortFor(candidates), source: "default_non_tty", displayed: false, supportedEfforts: restricted ? candidates : undefined };
+    const effort = isAgy && candidates.includes(current) ? current : defaultEffortFor(candidates);
+    return { effort, source: "default_non_tty", displayed: false, supportedEfforts: restricted ? candidates : undefined };
   }
-  const current = currentEffortFor(target);
   const currentIndex = candidates.indexOf(current);
   const defaultIndex = candidates.indexOf(DEFAULT_EFFORT);
   const initialIndex = currentIndex >= 0 ? currentIndex : defaultIndex >= 0 ? defaultIndex : 0;
@@ -422,6 +440,7 @@ export async function chooseSetupEffort({
   if (cancelled) throw new Error(`${target} setup cancelled.`);
   const effort = isCodex
     ? resolveCodexEffort(item.value, supportedEfforts).resolvedEffort
+    : isAgy ? item.value
     : resolveClaudeSetupEffort(item.value, model, supportedEfforts).resolvedEffort;
   return { effort, source: "prompt", displayed: true, supportedEfforts: restricted ? candidates : undefined };
 }

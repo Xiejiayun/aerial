@@ -1,5 +1,6 @@
 export const EFFORT_VALUES = Object.freeze(["low", "medium", "high", "xhigh", "max", "ultracode"]);
 export const CODEX_EFFORT_VALUES = Object.freeze(["minimal", "low", "medium", "high", "xhigh", "max", "ultra"]);
+export const AGY_EFFORT_VALUES = Object.freeze(["low", "medium", "high", "xhigh"]);
 export const DEFAULT_EFFORT = "medium";
 
 function lower(value) {
@@ -21,6 +22,17 @@ export function normalizeCodexEffort(value) {
   if (trimmed === "none") return "minimal";
   if (CODEX_EFFORT_VALUES.includes(trimmed)) return trimmed;
   return undefined;
+}
+
+export function normalizeAgyEffort(value) {
+  const normalized = lower(value);
+  return AGY_EFFORT_VALUES.includes(normalized) ? normalized : undefined;
+}
+
+export function assertValidAgyEffort(raw) {
+  const normalized = normalizeAgyEffort(raw);
+  if (!normalized) throw new Error(`Invalid --effort ${JSON.stringify(raw)} for Antigravity CLI. Allowed: ${AGY_EFFORT_VALUES.join(", ")}.`);
+  return normalized;
 }
 
 export function assertValidEffort(raw) {

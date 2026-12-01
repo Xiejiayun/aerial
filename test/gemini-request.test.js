@@ -185,6 +185,16 @@ test("maps generation parameters and JSON output", () => {
   assert.deepEqual(geminiToChat(request({ generationConfig: { responseMimeType: "application/json" } }), options).response_format, { type: "json_object" });
 });
 
+test("maps thinking levels case-insensitively including agy XHIGH", () => {
+  for (const level of ["minimal", "low", "medium", "high", "xhigh"]) {
+    for (const thinkingLevel of [level, level.toUpperCase()]) {
+      const payload = request({ generationConfig: { thinkingConfig: { thinkingLevel } } });
+      assert.equal(geminiToChat(payload, options).reasoning_effort, level);
+    }
+  }
+  rejects(request({ generationConfig: { thinkingConfig: { thinkingLevel: "unsupported" } } }), /thinkingLevel/);
+});
+
 test("rejects unsupported hosted tools, cache, safety overrides and generation features", () => {
   for (const name of ["googleSearch", "googleSearchRetrieval", "codeExecution", "urlContext"]) {
     rejects(request({ tools: [{ [name]: {} }] }), new RegExp(name));

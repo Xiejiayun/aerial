@@ -95,6 +95,60 @@ test("repeated setup keeps the original environment and pairs each config backup
   assert.deepEqual(JSON.parse(fs.readFileSync(ledgerPath(), "utf8")).applied, firstEnvironment);
 });
 
+test("agy setup persists each selected effort in its native model label and retains the original baseline", () => {
+  const original = '{"modelProvider":"other","model":"original","theme":"dark"}\n';
+  const file = writeSettings(original);
+  const registry = fixture();
+  for (const [effort, label] of [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "XHigh"]]) {
+    const result = setup(registry, { effort });
+    const doc = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.equal(doc.model, `Gemini 4 Neon (${label})`);
+    assert.equal(result.clientModel, doc.model);
+    assert.equal(result.effort, effort);
+    const status = agyStatus({ env: registry.values, environmentOptions: registry.options });
+    assert.equal(status.state, "aerial");
+    assert.equal(status.model, "gemini-4-neon");
+    assert.equal(status.effort, effort);
+    assert.equal(JSON.parse(fs.readFileSync(takeoverPath(file), "utf8")).original, original);
+    assert.deepEqual(JSON.parse(fs.readFileSync(ledgerPath(), "utf8")).original, prior);
+  }
+  detachClientTakeover({ target: "agy", file });
+  detachAgyEnvironment(file, registry.options);
+  assert.equal(fs.readFileSync(file, "utf8"), original);
+  assert.deepEqual(registry.values, prior);
+});
+
+test("agy setup normalizes an explicit effort and rejects unsupported efforts before changing settings or environment", () => {
+  const file = writeSettings({ model: "original" });
+  const original = fs.readFileSync(file, "utf8");
+  const registry = fixture();
+  for (const effort of [null, "", "minimal", "max", "ultra", "ultracode", "invalid"]) {
+    assert.throws(() => setup(registry, { effort }), /Invalid --effort/);
+    assert.equal(fs.readFileSync(file, "utf8"), original);
+  }
+  assert.equal(registry.reads, 0);
+  assert.equal(registry.writes, 0);
+  assert.equal(fs.existsSync(ledgerPath()), false);
+  assert.equal(fs.existsSync(takeoverPath(file)), false);
+  assert.deepEqual(backupPathsFor(file), []);
+  assert.equal(setup(registry, { effort: " HIGH " }).effort, "high");
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).model, "Gemini 4 Neon (High)");
+});
+
+test("teardown after changing effort preserves later manual model and unrelated settings edits", () => {
+  const file = writeSettings({ modelProvider: "gemini", model: "Gemini 4 Neon (Low)", theme: "dark" });
+  const registry = fixture();
+  setup(registry, { effort: "high" });
+  setup(registry, { effort: "xhigh" });
+  const edited = { ...JSON.parse(fs.readFileSync(file, "utf8")), model: "Gemini 4 Neon (Medium)", theme: "light" };
+  writeSettings(edited);
+  assert.equal(agyStatus({ environmentOptions: registry.options }).effort, "medium");
+  detachClientTakeover({ target: "agy", file });
+  detachAgyEnvironment(file, registry.options);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), edited);
+  assert.deepEqual(registry.values, prior);
+});
+
 test("teardown preserves later environment edits and restores the original values still managed", () => {
   const registry = fixture();
   setup(registry);
@@ -118,11 +172,25 @@ test("fresh setup and teardown remove the generated settings and restore absent 
   assert.deepEqual(registry.values, { GEMINI_API_KEY: null, GOOGLE_GEMINI_BASE_URL: null });
 });
 
+test("restoring effort after a fresh setup still removes generated settings on teardown", () => {
+  const registry = fixture({ GEMINI_API_KEY: null, GOOGLE_GEMINI_BASE_URL: null });
+  setup(registry, { effort: "low" });
+  setup(registry, { effort: "high" });
+  restoreClient("agy", { environmentOptions: registry.options });
+  assert.equal(agyStatus({ environmentOptions: registry.options }).effort, "low");
+  assert.equal(JSON.parse(fs.readFileSync(takeoverPath(agySettingsFile()), "utf8")).original, null);
+  detachClientTakeover({ target: "agy", file: agySettingsFile() });
+  detachAgyEnvironment(agySettingsFile(), registry.options);
+  assert.equal(fs.existsSync(agySettingsFile()), false);
+  assert.deepEqual(registry.values, { GEMINI_API_KEY: null, GOOGLE_GEMINI_BASE_URL: null });
+});
+
 test("status uses persistent state, hides keys, and treats an old shell as needing restart rather than failure", () => {
   const registry = fixture();
   setup(registry);
   const oldShell = agyStatus({ env: {}, environmentOptions: registry.options });
   assert.equal(oldShell.state, "aerial");
+  assert.equal(oldShell.effort, "medium");
   assert.equal(oldShell.restartRequired, true);
   assert.ok(!JSON.stringify(oldShell).includes(readStoredApiKey()));
   assert.equal(agyStatus({ env: registry.values, environmentOptions: registry.options }).restartRequired, false);
@@ -208,9 +276,23 @@ test("manual Aerial config without an environment journal requires explicit reco
 
 test("missing and unrelated configuration never reads the user environment", () => {
   const environmentOptions = { platform: "win32", run() { assert.fail("must not inspect registry"); } };
-  assert.equal(agyStatus({ environmentOptions }).state, "missing");
+  const missing = agyStatus({ environmentOptions });
+  assert.equal(missing.state, "missing");
+  assert.equal(Object.hasOwn(missing, "effort"), false);
   writeSettings({ model: "other" });
-  assert.equal(agyStatus({ environmentOptions }).state, "not-aerial");
+  const unrelated = agyStatus({ environmentOptions });
+  assert.equal(unrelated.state, "not-aerial");
+  assert.equal(Object.hasOwn(unrelated, "effort"), false);
+});
+
+test("status does not infer a Gemini effort from an unrecognized managed model", () => {
+  const registry = fixture();
+  setup(registry, { effort: "high" });
+  writeSettings({ modelProvider: "gemini", model: "Gemini 4 Neon (Unknown)" });
+  const status = agyStatus({ environmentOptions: registry.options });
+  assert.equal(status.state, "aerial-drift");
+  assert.equal(Object.hasOwn(status, "effort"), false);
+  assert.equal(status.model, undefined);
 });
 
 test("invalid nested settings and unsupported platforms leave config and environment untouched", () => {

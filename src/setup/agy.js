@@ -2,12 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { agySettingsFile, writePrivateFile } from "../shared/paths.js";
 import { ensureApiKey, loadConfig, readStoredApiKey } from "../shared/config.js";
+import { assertValidAgyEffort } from "../shared/effort.js";
 import { localBaseUrl } from "../shared/urls.js";
 import { backupIfExists, backupPathsFor } from "./backups.js";
 import { dependsOnAerial, takeoverPath, writeClientTakeover } from "./takeover.js";
 import { readAgyUserEnvironment, writeAgyUserEnvironment } from "./agy-environment.js";
 
-const PRESET = { id: "gemini-4-neon", label: "Gemini 4 Neon (Medium)" };
+const PRESET = { id: "gemini-4-neon", labels: {
+  low: "Gemini 4 Neon (Low)",
+  medium: "Gemini 4 Neon (Medium)",
+  high: "Gemini 4 Neon (High)",
+  xhigh: "Gemini 4 Neon (XHigh)"
+} };
 const SCHEMA = "aerial.agy-environment.v1";
 const ENV_NAMES = ["GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL"];
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -84,12 +90,14 @@ export function isAgySetupModel(model) {
   return model === PRESET.id;
 }
 
-export function setupAgy({ model, environmentOptions } = {}) {
+export function setupAgy({ model, effort = "medium", environmentOptions } = {}) {
   if (!isAgySetupModel(model)) throw new Error("Automatic agy setup supports gemini-4-neon only. Use manual --settings and --model configuration for another model.");
+  const selectedEffort = assertValidAgyEffort(effort);
+  const clientModel = PRESET.labels[selectedEffort];
   const file = agySettingsFile();
   const original = readFile(file);
   const current = parseSettings(original);
-  const next = `${JSON.stringify({ ...current, modelProvider: "gemini", model: PRESET.label }, null, 2)}\n`;
+  const next = `${JSON.stringify({ ...current, modelProvider: "gemini", model: clientModel }, null, 2)}\n`;
   const previousJournal = readEnvironmentState(file);
   const previousEnvironment = readAgyUserEnvironment(environmentOptions);
   const previousTakeover = readFile(takeoverPath(file));
@@ -118,7 +126,7 @@ export function setupAgy({ model, environmentOptions } = {}) {
     const resetBaseline = previousJournal.state?.active === false && previousJournal.state.pending === null;
     const takeover = writeClientTakeover({ target: "agy", file, original, next, backups: backupPathsFor(file), resetBaseline });
     writeEnvironmentState(file, { ...pending, applied: desired, pending: null, active: true });
-    return { file, backup, ...takeover, model, clientModel: PRESET.label, effort: "medium", restartRequired: true };
+    return { file, backup, ...takeover, model, clientModel, effort: selectedEffort, restartRequired: true };
   } catch {
     let restored = true;
     if (configAttempted) {
@@ -193,18 +201,20 @@ export function detachAgyEnvironment(file, environmentOptions) {
 
 export function agyStatus({ env = process.env, environmentOptions } = {}) {
   const file = agySettingsFile();
-  const result = { target: "agy", file, backups: backupPathsFor(file), effort: "medium" };
+  const result = { target: "agy", file, backups: backupPathsFor(file) };
   let doc;
   let text;
   try {
     text = readFile(file);
     doc = parseSettings(text);
   } catch { return { ...result, state: "invalid", error: "agy configuration is not valid JSON or has invalid custom model settings." }; }
+  const effort = doc.modelProvider === "gemini" ? Object.entries(PRESET.labels).find(([, label]) => label === doc.model)?.[0] : undefined;
+  if (effort) result.effort = effort;
   const hasTakeover = fs.existsSync(takeoverPath(file));
   const hasEnvironment = fs.existsSync(environmentPath(file));
   const legacy = dependsOnAerial("agy", doc);
   if (!hasTakeover && !hasEnvironment && !legacy) return { ...result, state: text === null ? "missing" : "not-aerial" };
-  const configured = doc.modelProvider === "gemini" && doc.model === PRESET.label;
+  const configured = Boolean(effort);
   const model = configured ? PRESET.id : undefined;
   try {
     const journal = readEnvironmentState(file);

@@ -71,7 +71,7 @@ aerial service install
 Windows registration uses your current user with limited privileges. On Linux, run `aerial start` in a separate terminal and keep it open.
 
 If you only need the Images API, continue with [Generate And Edit Images](#generate-and-edit-images); coding-client setup is optional.
-For Copilot Gemini on Windows, run `aerial setup agy`, reopen your terminal application, then run `agy`. Setup persists the Gemini key and base URL in your user environment, which also affects other Gemini clients. See [Gemini API and agy configuration](https://github.com/Xiejiayun/aerial/blob/main/docs/usage.md#65-gemini-api-and-antigravity-cli) for recovery and session-specific setup on other platforms. Desktop Antigravity's built-in Agent is not verified.
+For Copilot Gemini on Windows, run `aerial setup agy`, choose a model and reasoning effort, reopen your terminal application, then run `agy`. To skip the effort prompt, use `aerial setup agy --effort high`. Setup saves the chosen effort as an agy model preset and persists the Gemini key and base URL in your user environment, which also affects other Gemini clients. See [Gemini API and agy configuration](https://github.com/Xiejiayun/aerial/blob/main/docs/usage.md#65-gemini-api-and-antigravity-cli) for recovery and session-specific setup on other platforms. Desktop Antigravity's built-in Agent is not verified.
 
 3. Configure the client you use:
 

@@ -163,6 +163,13 @@ export function writeClientTakeover({ target, file, original, next, backups = []
   return { baseline: state.source };
 }
 
+export function recordRestoredClientTakeover({ target, file, content }) {
+  const state = readState(target, file);
+  if (!state) return;
+  parseClient(target, content);
+  writePrivateFile(takeoverPath(file), `${JSON.stringify({ ...state, applied: content, pending: null }, null, 2)}\n`);
+}
+
 export function detachClientTakeover({ target, file, backups = [] }) {
   const current = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
   const currentDoc = parseClient(target, current);
