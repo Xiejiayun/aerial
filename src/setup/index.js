@@ -5,6 +5,7 @@ import { gitHubTokenSource } from "../shared/auth.js";
 import { CLIENTS } from "./clients.js";
 
 export { setupCodex, setupClaude, codexStatus, claudeStatus } from "./clients.js";
+export { setupAgy, agyStatus } from "./agy.js";
 export { findLatestBackup } from "./backups.js";
 export { restoreClient, restoreAllClients, detachAllClients } from "./restore.js";
 

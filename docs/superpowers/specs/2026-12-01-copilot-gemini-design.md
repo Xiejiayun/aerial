@@ -62,3 +62,27 @@ which this Copilot model rejects. The gateway reports that incompatibility.
 
 Desktop Antigravity App/IDE native Agent configuration remains unverified.
 Public CLI configuration instructions do not establish desktop support.
+
+## Direct agy setup
+
+`aerial setup agy` follows the existing setup readiness gate and manages agy's
+default settings with exact backups and edit-preserving teardown. The user chose
+persistent Windows user environment variables so a newly opened terminal can
+run `agy` directly. Both environment values are journaled privately, paired with
+settings backups, and restored together on failure or explicit recovery. Setup
+status and doctor include agy. Other platforms retain session-specific setup.
+
+agy 1.5.20 requires the full built-in preset `Gemini 4 Neon (Medium)` for reliable
+default startup. A persisted custom model label fails to resolve, and incomplete
+built-in labels silently select another model. Automatic setup therefore accepts
+only the verified Copilot `gemini-4-neon` model and saves medium effort. It writes
+only `modelProvider` and `model`, preserving existing custom models. Model names
+alone do not establish ownership: takeover and environment journals do.
+
+End-to-end acceptance used the real setup command handler, a real Copilot native
+readiness request, isolated settings, and a simulated Windows user environment
+store. Launching official agy without `--settings` or `--model` then returned
+`AERIAL_SETUP_AGY_OK` from Copilot. The real PowerShell environment script's read,
+write and rollback control flow was separately tested with an in-memory .NET
+environment type; the user's actual registry and installed service were not
+changed by verification.

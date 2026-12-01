@@ -4,6 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "aerial-claude-migration-"));
+process.env.HOME = root;
+process.env.USERPROFILE = root;
 process.env.AERIAL_CONFIG_DIR = path.join(root, "aerial");
 process.env.CLAUDE_CONFIG_DIR = path.join(root, "claude");
 process.env.CODEX_HOME = path.join(root, "codex");

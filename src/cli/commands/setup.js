@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { loadConfig } from "../../shared/config.js";
 import { configPath } from "../../shared/paths.js";
-import { restoreAllClients, restoreClient, setupClaude, setupCodex, setupStatus } from "../../setup/index.js";
+import { restoreAllClients, restoreClient, setupClaude, setupCodex, setupAgy, setupStatus } from "../../setup/index.js";
 import {
   assertValidCodexEffort,
   assertValidEffort,
@@ -17,10 +17,15 @@ import { localBaseUrl } from "../../shared/urls.js";
 import { verifySetupReadiness } from "../setup-readiness.js";
 import { CLIENTS, validateClientContent } from "../../setup/clients.js";
 import { assertClaudeEnvironment } from "../../setup/claude-conflicts.js";
+import { readAgyUserEnvironment } from "../../setup/agy-environment.js";
+import { isAgySetupModel } from "../../setup/agy.js";
 
 async function selectSetupOptions(target, route, args) {
   const configureOnly = args.includes("--configure-only");
   const explicitModel = requiredArgValue(args, "--model");
+  if (target === "Antigravity CLI" && explicitModel && !isAgySetupModel(explicitModel)) {
+    throw new Error("Automatic agy setup currently supports gemini-4-neon. For other Gemini models use the documented session-specific configuration.");
+  }
   if (configureOnly && !explicitModel) throw new Error("--configure-only requires --model <id>; offline setup cannot discover available models.");
   const explicitEffort = requiredArgValue(args, "--effort");
   if (explicitEffort !== undefined) {
@@ -40,6 +45,10 @@ async function selectSetupOptions(target, route, args) {
     selected.choices = await discoverModelsForRoute(route);
     selectedModel = selected.choices.find((choice) => choice.id === selected.model);
     if (!selectedModel) throw new Error(`${selected.model} does not advertise the ${route} route required by ${target}. Run aerial probe and select an available model. Client configuration was not changed.`);
+  }
+  if (target === "Antigravity CLI") {
+    console.log("Antigravity CLI effort: medium (verified built-in model preset).");
+    return { model: selected.model, effort: "medium" };
   }
   const effortChoice = await chooseSetupEffort({
     target,
@@ -86,12 +95,14 @@ function printSetupStatus(status) {
   }
 }
 
-export async function runSetupCli(subcommand, rest) {
-  if (subcommand === "codex" || subcommand === "claude") {
+export async function runSetupCli(subcommand, rest, { environmentOptions } = {}) {
+  if (["codex", "claude", "agy"].includes(subcommand)) {
     const isCodex = subcommand === "codex";
-    const cli = isCodex ? "Codex" : "Claude Code";
-    const route = isCodex ? "responses" : "messages";
-    if (!isCodex) assertClaudeEnvironment(loadConfig());
+    const isAgy = subcommand === "agy";
+    const cli = isCodex ? "Codex" : isAgy ? "Antigravity CLI" : "Claude Code";
+    const route = isCodex ? "responses" : isAgy ? "gemini" : "messages";
+    if (subcommand === "claude") assertClaudeEnvironment(loadConfig());
+    if (isAgy) readAgyUserEnvironment(environmentOptions); // Check platform/access before an upstream request.
     const client = CLIENTS[subcommand];
     if (fs.existsSync(client.file())) {
       validateClientContent(client, fs.readFileSync(client.file()), "Setup aborted: client configuration");
@@ -104,6 +115,7 @@ export async function runSetupCli(subcommand, rest) {
     }
     const result = isCodex
       ? setupCodex({ model: options.model, effort: options.effort, authCommand: codexAuthCommand() })
+      : isAgy ? setupAgy({ model: options.model, environmentOptions })
       : setupClaude({ model: options.model, effort: options.effort, models: options.models, apiKeyHelper: claudeApiKeyHelper() });
     const config = loadConfig();
     printSetupCompletionSummary({
@@ -116,10 +128,14 @@ export async function runSetupCli(subcommand, rest) {
       aerialConfigFile: configPath(),
       aerialDefaultEffort: config.defaultEffort || "missing",
       backup: result.backup,
-      auth: isCodex ? "command-backed local Aerial key" : "apiKeyHelper local Aerial key",
+      auth: isCodex ? "command-backed local Aerial key" : isAgy ? "local Aerial key in Windows user environment" : "apiKeyHelper local Aerial key",
       readiness,
       verbose: rest.includes("--verbose"),
-      notes: [readiness.verified
+      notes: isAgy ? [
+        "Close and reopen your terminal application, then run agy directly. Existing shells keep their old environment.",
+        "The user-level GEMINI_API_KEY and GOOGLE_GEMINI_BASE_URL also apply to other Gemini clients. Rerun setup after rotating the Aerial key.",
+        ...(!readiness.verified ? ["Start Aerial, then rerun aerial setup agy to verify before using the client."] : [])
+      ] : [readiness.verified
         ? `Restart ${cli}, then send a prompt to verify its active settings. Project or managed settings may override user settings.`
         : `Start Aerial, then rerun aerial setup ${subcommand} to verify before using the client.`]
     });
@@ -139,16 +155,16 @@ export async function runSetupCli(subcommand, rest) {
   }
   if (subcommand === "restore") {
     const which = rest[0];
-    if (!which) throw new Error("Usage: aerial setup restore <codex|claude|all> --latest");
+    if (!which) throw new Error("Usage: aerial setup restore <codex|claude|agy|all> --latest");
     if (!rest.includes("--latest")) throw new Error("aerial setup restore: only --latest is supported in this release");
     if (which === "all") {
-      const { ok, results } = restoreAllClients();
+      const { ok, results } = restoreAllClients({ environmentOptions });
       printRestoreResults(results);
       process.exitCode = ok ? 0 : 1;
       return;
     }
-    if (which !== "codex" && which !== "claude") throw new Error(`Unknown restore target: ${which}. Use codex, claude, or all.`);
-    const r = restoreClient(which);
+    if (!Object.hasOwn(CLIENTS, which)) throw new Error(`Unknown restore target: ${which}. Use codex, claude, agy, or all.`);
+    const r = restoreClient(which, { environmentOptions });
     if (r.restored) {
       console.log(`Restored ${which}: ${r.file} <- ${r.from}`);
       if (r.snapshot) console.log(`  pre-restore snapshot: ${r.snapshot}`);

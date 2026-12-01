@@ -46,5 +46,5 @@ of desktop and CLI support.
   desktop findings with their practical limits.
 - [x] Run `node scripts/check-syntax.js`, `npm test`,
   `node scripts/verify-package.mjs`, `node scripts/verify-secrets.mjs`.
-- [ ] Review the final diff, commit, push `user/jiaxie/copilot-gemini-agy`,
+- [x] Review the final diff, commit, push `user/jiaxie/copilot-gemini-agy`,
   and use `gh pr create --base main --body-file <reviewed-body-file>`.

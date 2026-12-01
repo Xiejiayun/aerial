@@ -132,6 +132,46 @@ Explicit efforts remain client-controlled and are only adjusted to advertised up
 
 ## 6.5 Gemini API And Antigravity CLI
 
+On Windows, configure Antigravity CLI like the other coding clients:
+
+```powershell
+aerial setup agy
+# Or select a model explicitly:
+aerial setup agy --model gemini-4-neon
+```
+
+Setup lists Copilot Gemini chat models, checks the local server and sends one
+brief native Gemini request before changing client settings. It backs up
+`~/.gemini/antigravity-cli/settings.json`, preserves unrelated settings, and
+selects the Aerial model. It also persists `GEMINI_API_KEY` and
+`GOOGLE_GEMINI_BASE_URL` in the Windows **user environment**. These variables
+apply to other Gemini clients launched by your user as well.
+
+Close and reopen the terminal application, then run `agy` directly. Existing
+shells retain their previous environment. After rotating the Aerial API key or
+changing its host/port, rerun setup. agy does not provide a persistent key-helper
+setting; the local key is stored in the user environment, never printed by setup.
+
+```powershell
+aerial setup status --json
+aerial setup restore agy --latest
+```
+
+Explicit restore restores the latest settings backup and its matching user
+environment snapshot. `aerial teardown` restores the original settings and
+environment values while preserving later edits; it keeps the service installed
+if recovery cannot safely complete. Recovery journals alongside the agy settings
+contain prior environment values and should remain private. For deliberate
+offline configuration use `aerial setup agy --model <id> --configure-only`;
+`--verbose` shows configuration paths without printing keys. agy setup uses the
+verified `Gemini 4 Neon (Medium)` built-in preset and does not accept a persistent
+`--effort` option. Automatic setup currently supports `gemini-4-neon`; use the
+session-specific configuration below for other models.
+
+Automatic persistent environment setup is currently Windows-only. For macOS,
+Linux, or a session that should leave the user environment unchanged, use the
+manual session-specific configuration below.
+
 Aerial exposes Copilot's Gemini chat models through the Gemini native API on the
 same local server. Run `aerial login` and start Aerial first, then discover the
 models available to your account:

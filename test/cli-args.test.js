@@ -26,7 +26,7 @@ test("help on every mutating command exits without touching configuration", () =
   fs.writeFileSync(file, original);
   for (const command of [
     ["config", "reset"], ["config", "set", "port", "18181"],
-    ["setup", "codex"], ["setup", "claude"], ["setup", "restore", "all", "--latest"],
+    ["setup", "codex"], ["setup", "claude"], ["setup", "agy"], ["setup", "restore", "all", "--latest"],
     ["teardown"], ["service", "install"], ["service", "start"],
     ["service", "stop"], ["service", "restart"], ["service", "uninstall"],
     ["key", "generate"], ["key", "print"], ["login", "--force"],

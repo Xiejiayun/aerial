@@ -33,6 +33,8 @@ const REQUIRED_FILES = [
   "src/proxy/gemini.js",
   "src/proxy/gemini-request.js",
   "src/proxy/gemini-response.js",
+  "src/setup/agy.js",
+  "src/setup/agy-environment.js",
   "src/service/windows-launcher.js"
 ];
 

@@ -60,6 +60,18 @@ function makeService({
   };
 }
 
+test("doctor accepts an agy-only client and repairs its persisted environment drift", async () => {
+  const setup = makeSetup({ codexState: "missing", claudeState: "missing" });
+  setup.clients.agy = { target: "agy", state: "aerial", file: "agy.json" };
+  const service = makeService({ installed: true, loaded: true, healthAerial: true });
+  const ready = await doctor({ setup, service });
+  assert.equal(ready.ok, true);
+  assert.match(ready.checks.find(check => check.id === "clients.aerial_client").message, /agy/);
+  setup.clients.agy.state = "aerial-drift";
+  const drift = await doctor({ setup, service });
+  assert.deepEqual(drift.checks.find(check => check.id === "clients.aerial_client").repair, { command: "aerial", args: ["setup", "agy"] });
+});
+
 test("empty config: api_key + github_token + client all fail with repair commands", async () => {
   const report = await doctor({
     setup: makeSetup({ apiKeyExists: false, githubSource: "missing", codexState: "missing", claudeState: "missing" }),
