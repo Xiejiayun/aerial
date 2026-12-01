@@ -1,0 +1,47 @@
+# Copilot Gemini native API
+
+## Approved direction
+
+Expose Copilot's Gemini chat models through the Gemini native API in the existing
+local Aerial server. The user approved implementation on 2026-12-01, on a separate
+branch with a pull request targeting main. Keep the existing main worktree's
+uncommitted cleanup out of this branch.
+
+## API and implementation
+
+- Add authenticated `/v1beta/models` and `/v1/models` Gemini model resource routes
+  without replacing the existing OpenAI `/v1/models` list. The native list is
+  `/v1beta/models`; per-model generation methods accept both v1 and v1beta.
+- Support `generateContent`, `streamGenerateContent`, and `countTokens`, plus
+  native model list/get. Select only Copilot Gemini models advertising chat.
+- Accept Aerial's local key in `x-goog-api-key`, `?key=`, or existing auth headers
+  on native routes. Strip query strings from request logs so query keys cannot
+  leak. Never forward the local key upstream.
+- Translate system instructions, text and inline images, conversation roles,
+  tool declarations/calls/results, generation parameters and JSON output.
+- Translate candidates, finish reasons and token usage back to Gemini. Stream
+  text promptly, assemble fragmented function arguments before emitting calls,
+  and preserve backpressure and disconnect cancellation.
+- Reuse Copilot token exchange and one-time 401 refresh via `proxyFetch`.
+  Preserve retry/rate-limit response headers. Use Google-style error objects.
+- Token counts are local estimates with `x-aerial-token-count: estimate`, not
+  Google tokenizer results. Unsupported Google-hosted capabilities such as
+  files, caching, search and code execution receive explicit errors.
+- Retain Node >=20.18.1, ESM, and no new runtime dependencies.
+
+## Clients and verification
+
+Antigravity CLI officially supports `modelProvider: "gemini"`, `GEMINI_API_KEY`,
+`GOOGLE_GEMINI_BASE_URL`, and `customModelsConfig`. Document the exact working
+configuration after testing an isolated official CLI binary. Investigate desktop
+Antigravity separately; do not claim desktop support based on CLI results.
+
+Use isolated config/home directories for tests. Verify native HTTP JSON, SSE,
+multi-turn tools, validation, authentication before body upload, cancellation,
+upstream errors and query-key redaction. Run syntax, full tests, package and
+secret gates before opening the PR. A small explicit client acceptance run is
+part of this feature's verification, separate from automated fixture tests;
+do not change or restart the user's existing service.
+
+Sources: https://antigravity.google/docs/install/?tab=cli#point-the-cli-to-a-custom-endpoint
+and https://antigravity.google/docs/settings/?tab=cli#custommodelsconfig-and-gcp.
