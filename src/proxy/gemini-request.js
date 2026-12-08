@@ -196,10 +196,23 @@ function messageContent(parts) {
   return parts.every((part) => part.type === "text") ? parts.map((part) => part.text).join("") : parts;
 }
 
+function appendToolImages(images, responseParts, callId, path) {
+  if (!Array.isArray(responseParts)) invalid(`${path} must be an array`);
+  for (const [index, part] of responseParts.entries()) {
+    const partPath = `${path}[${index}]`;
+    fields(part, ["inlineData"], partPath);
+    const { displayName, ...blob } = object(part.inlineData, `${partPath}.inlineData`);
+    if (displayName !== undefined) string(displayName, `${partPath}.inlineData.displayName`, { empty: true });
+    const image = imagePart(blob, `${partPath}.inlineData`);
+    images.push({ type: "text", text: `Tool result image: ${JSON.stringify({ tool_call_id: callId, displayName })}` }, image);
+  }
+}
+
 function contentsToChat(contents) {
   if (!Array.isArray(contents) || !contents.length) invalid("contents must be a nonempty array");
   const messages = [];
   const pending = [];
+  const toolImages = [];
   const seenIds = new Set();
   const reservedIds = new Set(contents.flatMap((content) => Array.isArray(content?.parts) ? content.parts.map((part) => part?.functionCall?.id).filter(Boolean) : []));
   let sequence = 0;
@@ -254,7 +267,7 @@ function contentsToChat(contents) {
         pending.push({ id, name });
       } else {
         const response = part.functionResponse;
-        fields(response, ["id", "name", "response"], `${partPath}.functionResponse`);
+        fields(response, ["id", "name", "response", "parts"], `${partPath}.functionResponse`);
         const name = functionName(response.name, `${partPath}.functionResponse.name`);
         object(response.response, `${partPath}.functionResponse.response`);
         if (response.id !== undefined) string(response.id, `${partPath}.functionResponse.id`);
@@ -262,6 +275,7 @@ function contentsToChat(contents) {
         if (match < 0) invalid("functionResponse must match an unanswered functionCall by ID and name, or by name in call order");
         const [call] = pending.splice(match, 1);
         messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(response.response) });
+        if (response.parts !== undefined) appendToolImages(toolImages, response.parts, call.id, `${partPath}.functionResponse.parts`);
       }
     }
     if (role === "model" && !responseOnly) {
@@ -269,9 +283,10 @@ function contentsToChat(contents) {
       if (reasoning) message.reasoning_content = reasoning;
       if (calls.length) message.tool_calls = calls;
       messages.push(message);
-    } else if (parts.length) {
+    } else if (parts.length || (toolImages.length && !pending.length)) {
       if (pending.length) invalid("All pending function calls must be answered before user text or images");
-      messages.push({ role: "user", content: messageContent(parts) });
+      messages.push({ role: "user", content: messageContent(toolImages.concat(parts)) });
+      toolImages.length = 0;
     }
   }
   if (pending.length) invalid("Each function call must have a response before generating the next turn");

@@ -83,6 +83,26 @@ test("native generation authenticates x-goog-api-key and translates a full HTTP 
   }
 });
 
+test("agy image tool results reach Copilot as vision requests after the matched tool reply", async t => {
+  upstream((url, init) => {
+    assert.equal(init.headers["copilot-vision-request"], "true");
+    const { messages } = JSON.parse(Buffer.from(init.body).toString());
+    assert.deepEqual(messages.map(message => message.role), ["user", "assistant", "tool", "user"]);
+    assert.equal(messages[2].tool_call_id, messages[1].tool_calls[0].id);
+    assert.equal(messages[2].content, '{"output":"preview"}');
+    assert.equal(messages[3].content[1].image_url.url, "data:image/png;base64,YQ==");
+    return Response.json({ choices: [{ message: { role: "assistant", content: "received" }, finish_reason: "stop" }] });
+  });
+  const base = await listen(t);
+  const contents = [...input.contents,
+    { role: "model", parts: [{ functionCall: { name: "read_file", args: {} } }] },
+    { role: "model", parts: [{ functionResponse: { name: "read_file", response: { output: "preview" }, parts: [{ inlineData: { mimeType: "image/png", data: "YQ" } }] } }] }
+  ];
+  const result = await originalFetch(`${base}/v1/models/${model}:generateContent`, { method: "POST", headers, body: JSON.stringify({ contents }) });
+  assert.equal(result.status, 200);
+  assert.equal((await result.json()).candidates[0].content.parts[0].text, "received");
+});
+
 test("native unauthorized uploads are rejected before body or upstream work", async t => {
   let calls = 0;
   globalThis.fetch = async () => { calls++; throw new Error("must not contact Copilot"); };

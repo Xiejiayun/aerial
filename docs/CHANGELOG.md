@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-08
+
+### Fixed
+
+- Accept empty `functionResponse.parts` from Antigravity CLI instead of rejecting the next turn with HTTP 400. Forward supported inline image attachments after all parallel tool results, preserving call IDs and display names.
+
 ## [0.5.2] - 2026-12-01
 
 ### Added

@@ -264,7 +264,11 @@ curl http://127.0.0.1:18181/v1beta/models/gemini-4-neon:generateContent \
 
 Text, system instructions, inline PNG/JPEG/WebP/GIF images, multi-turn function
 calls/results, generation parameters and JSON output are translated to Copilot
-Chat Completions. `thinkingLevel` maps to the model's supported reasoning effort,
+Chat Completions. Tool results may omit `functionResponse.parts` or send an empty
+array. Inline image attachments are sent in the following user message, labeled
+with the matching tool call ID and optional `displayName`; the tool's JSON result
+is preserved. Hosted files and non-image attachments are rejected.
+`thinkingLevel` maps to the model's supported reasoning effort,
 including `XHIGH` sent by agy;
 `thinkingBudget: -1` leaves that choice to the model. Exact positive thinking
 budgets, hosted files, caching, Google search/code execution, custom safety
