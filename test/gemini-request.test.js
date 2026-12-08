@@ -107,6 +107,50 @@ test("accepts actual agy model-role function responses without creating another 
   rejects(mixed, /cannot be mixed/);
 });
 
+test("agy empty function response parts are equivalent to omitted parts across tool rounds", () => {
+  const contents = [
+    { role: "model", parts: [call("shell", {})] },
+    { role: "model", parts: [response("shell", { output: "ok" })] },
+    { role: "model", parts: [call("read_file", {})] },
+    { role: "user", parts: [response("read_file", { error: "missing" })] }
+  ];
+  const expected = geminiToChat({ contents }, options);
+  for (const index of [1, 3]) contents[index].parts[0].functionResponse.parts = [];
+  assert.deepEqual(geminiToChat({ contents }, options), expected);
+});
+
+test("keeps parallel tool replies together and links ordered images to their call IDs and display names", () => {
+  const image = (data, displayName) => ({ inlineData: { mimeType: "image/png", data, ...(displayName && { displayName }) } });
+  const contents = [
+    { role: "model", parts: [call("read_file", {}, { id: "first" }), call("read_file", {}, { id: "second" })] },
+    { role: "model", parts: [response("read_file", { output: { $ref: "b.png" } }, { id: "second", parts: [image("_w", "b.png"), image("YQ")] })] },
+    { role: "user", parts: [response("read_file", {}, { id: "first", parts: [image("Yg", "a.png")] }), { text: "Compare them" }] },
+    { role: "model", parts: [call("stat", {})] },
+    { role: "model", parts: [response("stat", { ok: true })] }
+  ];
+  const messages = geminiToChat({ contents }, options).messages;
+  assert.deepEqual(messages.map(message => message.role), ["assistant", "tool", "tool", "user", "assistant", "tool"]);
+  assert.deepEqual(messages[1], { role: "tool", tool_call_id: "second", content: '{"output":{"$ref":"b.png"}}' });
+  assert.equal(messages[2].tool_call_id, "first");
+  const parts = messages[3].content;
+  assert.match(parts[0].text, /second.*b\.png/);
+  assert.match(parts[2].text, /second/);
+  assert.match(parts[4].text, /first.*a\.png/);
+  assert.deepEqual([parts[1], parts[3], parts[5]].map(part => part.image_url.url), ["data:image/png;base64,/w==", "data:image/png;base64,YQ==", "data:image/png;base64,Yg=="]);
+  assert.deepEqual(parts.slice(6), [{ type: "text", text: "Compare them" }]);
+});
+
+test("rejects malformed or unsupported tool attachments with an actionable field path", () => {
+  const blob = { mimeType: "image/png", data: "YQ==" };
+  for (const [parts, pattern] of [
+    [null, /functionResponse\.parts must be an array/], [{}, /functionResponse\.parts must be an array/],
+    [[{}], /parts\[0\]\.inlineData/], [[{ fileData: {} }], /parts\[0\]\.fileData/],
+    [[{ inlineData: { ...blob, mimeType: "application/pdf" } }], /inlineData\.mimeType/],
+    [[{ inlineData: { ...blob, data: "invalid!" } }], /inlineData\.data/],
+    [[{ inlineData: { ...blob, displayName: 7 } }], /inlineData\.displayName/]
+  ]) rejects({ contents: [{ role: "model", parts: [call("read_file", {})] }, { parts: [response("read_file", {}, { parts })] }] }, pattern);
+});
+
 test("rejects orphan, incomplete, duplicate and mismatched tool histories", () => {
   rejects(request({ contents: [{ parts: [response("read_file", {})] }] }), /unanswered/);
   rejects(request({ contents: [{ role: "model", parts: [call("read_file", {})] }] }), /response/);
