@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-10
+
+### Added
+
+- Configure the official Grok CLI with `aerial setup grok`. Select a Copilot Grok Responses model and reasoning effort, authenticate with a local key helper, and inspect, restore, or detach the client configuration.
+
 ## [0.5.3] - 2026-12-08
 
 ### Fixed

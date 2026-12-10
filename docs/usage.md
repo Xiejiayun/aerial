@@ -130,6 +130,21 @@ To skip the prompts, pass `--model <messages-model-id>` and/or `--effort <low|me
 
 Explicit efforts remain client-controlled and are only adjusted to advertised upstream capabilities. Aerial's default-effort injection applies to recognized Opus model families.
 
+### Grok CLI
+
+Install the [official Grok Build terminal client](https://docs.grok.com/build/overview). With Aerial logged in and running:
+
+```sh
+aerial setup grok
+grok
+```
+
+Setup filters your Copilot catalog to Grok models with a Responses route and prefers `grok-4.7` when offered. Pass `--model <id>` or `--effort high` to skip the corresponding prompt. Normal setup makes one brief authenticated inference request before writing the file. `aerial setup grok --model grok-4.7 --configure-only` deliberately skips discovery and inference; it does not prove access.
+
+Aerial makes `aerial-grok` the default model in the Grok user configuration (`$GROK_HOME/config.toml`, otherwise `~/.grok/config.toml`). Its local Responses endpoint uses a per-model command to read the Aerial key; neither a GitHub token nor a key is embedded in the file. No xAI login, `XAI_API_KEY` change, or shell restart is needed. Start a **new Grok session**. Managed client policies can restrict model selection. Copilot Chat's web-search settings do not grant this route a hosted web-search tool.
+
+Check with `aerial setup status`; use `aerial setup restore grok --latest` for the latest exact backup, or `aerial teardown` to detach managed clients while retaining later edits.
+
 ## 6.5 Gemini API And Antigravity CLI
 
 On Windows, configure Antigravity CLI like the other coding clients:
@@ -349,7 +364,7 @@ they work when a GUI client or a new terminal does not inherit that environment.
 
 ```bash
 aerial setup status [--json]
-aerial setup restore <codex|claude|all> --latest
+aerial setup restore <codex|claude|agy|grok|all> --latest
 aerial teardown
 ```
 
@@ -398,7 +413,7 @@ aerial teardown
 
 Stability rules for `aerial.setup-status.v1`: new fields may be added at any level in future Aerial releases — consumers must ignore unknown keys. Existing fields will not be removed or repurposed without bumping the `schema` value. Field types remain constant within a schema version. Note: in 0.1.6, `auth.github_token.exists` reflects "process-readable" (file or env), not strictly "token file present". Downstream consumers that need the old file-only semantics should read `auth.github_token.source === "file"`.
 
-`aerial setup restore <codex|claude|all> --latest` restores the most recent `*.aerial-backup-<ISO>` snapshot for the named client. Before overwriting, it takes a `*.aerial-pre-restore-<ISO>` snapshot of the current file so the restore itself is reversible. With `all`, both clients are restored best-effort and the command exits non-zero if any individual restore failed. If there is no backup to restore, the command prints a note and exits 0.
+`aerial setup restore <codex|claude|agy|grok|all> --latest` restores the most recent `*.aerial-backup-<ISO>` snapshot for the named client. Before overwriting, it takes a `*.aerial-pre-restore-<ISO>` snapshot of the current file so the restore itself is reversible. With `all`, all clients are restored best-effort and the command exits non-zero if any individual restore failed. If there is no backup to restore, the command prints a note and exits 0.
 
 `aerial teardown` undoes the Aerial takeover, then uninstalls the service only when both clients no longer depend on it. Setup records the original file (or its absence) in a private `*.aerial-state.json` journal. Repeating setup retains that baseline. Teardown restores managed values that still match Aerial's last write and preserves later user changes; a remaining Aerial dependency or invalid recovery state stops the uninstall and exits non-zero. Fix the reported configuration conflict and rerun `aerial teardown`.
 
@@ -690,4 +705,4 @@ Best practice: put stable system/project/tool context first, put changing user i
 - Upstream compatibility error: run `aerial doctor`, then retry with a model returned by `/v1/models`.
 - `Unsupported parameter: max_tokens`: Aerial normalizes Chat Completions `max_tokens` into `max_completion_tokens` before forwarding to newer OpenAI models.
 - Cache hit stays zero: ensure the stable prefix is long enough, unchanged, and placed before variable content. For Responses/Chat, try a stable `prompt_cache_key`; for Messages, keep stable content in `system` or put manual `cache_control` on the stable content block.
-- Need to revert client config: run `aerial setup status` to see current state, then `aerial setup restore <codex|claude|all> --latest`. The current file is snapshotted as `*.aerial-pre-restore-<ISO>` before being overwritten.
+- Need to revert client config: run `aerial setup status` to see current state, then `aerial setup restore <codex|claude|agy|grok|all> --latest`. The current file is snapshotted as `*.aerial-pre-restore-<ISO>` before being overwritten.

@@ -7,7 +7,8 @@ import { assertValidCodexEffort, assertValidEffort, normalizeCodexEffort } from 
 import { backupIfExists, backupPathsFor } from "./backups.js";
 import { setTomlRootString, setTomlValue, upsertTomlSection, removeTomlSection } from "./toml.js";
 import { writeClientTakeover } from "./takeover.js";
-import { codexConfigFile, claudeSettingsFile } from "../shared/paths.js";
+import { codexConfigFile, claudeSettingsFile, grokConfigFile } from "../shared/paths.js";
+import { grokStatus, parseGrokConfig } from "./grok.js";
 import { codexAuthCommand, claudeApiKeyHelper, isAerialKeyHelper } from "./auth-helper.js";
 import { localBaseUrl } from "../shared/urls.js";
 import { claudeNativeModel, claudeModelSettingsKey, claudeSavedEffort, resolveClaudeSetupEffort } from "./claude-model.js";
@@ -232,5 +233,6 @@ export const CLIENTS = Object.freeze({
     format: "JSON",
     parse: JSON.parse
   }),
-  agy: Object.freeze({ target: "agy", file: agySettingsFile, status: agyStatus, format: "JSON", parse: JSON.parse })
+  agy: Object.freeze({ target: "agy", file: agySettingsFile, status: agyStatus, format: "JSON", parse: JSON.parse }),
+  grok: Object.freeze({ target: "grok", file: grokConfigFile, status: grokStatus, format: "TOML", parse: parseGrokConfig })
 });

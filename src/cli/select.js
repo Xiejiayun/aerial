@@ -4,6 +4,7 @@ import { proxyModels } from "../proxy/index.js";
 import { readJsonSafely } from "../shared/utils.js";
 import { modelsForRoute } from "../proxy/models.js";
 import { codexStatus, claudeStatus } from "../setup/clients.js";
+import { grokStatus, isGrokModel } from "../setup/grok.js";
 import { agyStatus, isAgySetupModel } from "../setup/agy.js";
 import { claudeSetupEfforts, resolveClaudeSetupEffort } from "../setup/claude-model.js";
 import { requestFailure } from "./errors.js";
@@ -216,6 +217,11 @@ export function rankModels(choices, target = "Codex") {
 
 export function pickRecommended(choices, target = "Codex") {
   if (!choices.length) return { recommended: undefined, source: "first_available" };
+  if (target === "Grok CLI") {
+    const ranked = rankModels(choices, target).reverse();
+    const recommended = ranked.find(choice => choice.id === "grok-4.7") || ranked[0];
+    return { recommended: recommended.id, source: "first_available", ranked };
+  }
   if (target !== "Codex") return { recommended: undefined, source: "first_available", ranked: rankModels(choices, target) };
   const ranked = rankModels(choices);
   const stable = ranked.filter((c) => STABLE_GPT_RE.test(c.id));
@@ -247,7 +253,7 @@ export async function discoverModelsForRoute(route) {
 
 function currentModelFor(target) {
   try {
-    const status = target === "Codex" ? codexStatus() : target === "Antigravity CLI" ? agyStatus() : claudeStatus();
+    const status = target === "Codex" ? codexStatus() : target === "Antigravity CLI" ? agyStatus() : target === "Grok CLI" ? grokStatus() : claudeStatus();
     return typeof status.model === "string" ? (status.upstreamModel || status.model) : undefined;
   } catch {
     return undefined;
@@ -256,7 +262,7 @@ function currentModelFor(target) {
 
 function currentEffortFor(target) {
   try {
-    const status = target === "Codex" ? codexStatus() : target === "Antigravity CLI" ? agyStatus() : claudeStatus();
+    const status = target === "Codex" ? codexStatus() : target === "Antigravity CLI" ? agyStatus() : target === "Grok CLI" ? grokStatus() : claudeStatus();
     if (typeof status.effort !== "string") return undefined;
     return target === "Codex" ? normalizeCodexEffort(status.effort)
       : target === "Antigravity CLI" ? normalizeAgyEffort(status.effort) : normalizeEffort(status.effort);
@@ -286,7 +292,7 @@ export function normalizeCodexEffortCandidates(values) {
 }
 
 function effortUsage(target, candidates, restricted) {
-  if (!restricted) return target === "Codex" ? CODEX_EFFORT_USAGE : target === "Antigravity CLI" ? AGY_EFFORT_USAGE : CLAUDE_EFFORT_USAGE;
+  if (!restricted) return target === "Codex" ? CODEX_EFFORT_USAGE : ["Antigravity CLI", "Grok CLI"].includes(target) ? AGY_EFFORT_USAGE : CLAUDE_EFFORT_USAGE;
   return `<${candidates.join("|")}>`;
 }
 
@@ -304,7 +310,7 @@ export async function chooseSetupModel({
 } = {}) {
   if (explicitModel) return { model: explicitModel, choices: [], source: "explicit" };
   const discovered = await discoverModelsForRoute(route);
-  const raw = target === "Antigravity CLI" ? discovered.filter(model => isAgySetupModel(model.id)) : discovered;
+  const raw = target === "Grok CLI" ? discovered.filter(model => isGrokModel(model.id)) : target === "Antigravity CLI" ? discovered.filter(model => isAgySetupModel(model.id)) : discovered;
   if (!raw.length) {
     throw new Error(`No Copilot models currently advertise the ${route} route needed by ${target}. Run \`aerial probe\` to inspect the full model list.`);
   }
@@ -320,7 +326,7 @@ export async function chooseSetupModel({
   const initialIndex = currentIndex >= 0 ? currentIndex : 0;
 
   outputStream.write(`Available ${target} models (${route} route):\n`);
-  if (target !== "Codex") outputStream.write("  Listed by model name; no quality recommendation is implied.\n");
+  if (!recommended) outputStream.write("  Listed by model name; no quality recommendation is implied.\n");
   if (recommendedSource === "recommended_fallback") {
     outputStream.write(`  No stable gpt-N.M model available; ${recommended} is the fallback. Pass --model <id> to override.\n`);
   }
@@ -375,19 +381,19 @@ export async function chooseSetupEffort({
   output: outputStream = output
 } = {}) {
   const isCodex = target === "Codex";
-  const isAgy = target === "Antigravity CLI";
-  const agyCatalogEfforts = Array.isArray(supportedEfforts) ? supportedEfforts.map(normalizeAgyEffort) : [];
+  const usesCatalogEfforts = ["Antigravity CLI", "Grok CLI"].includes(target);
+  const catalogEfforts = Array.isArray(supportedEfforts) ? supportedEfforts.map(normalizeAgyEffort) : [];
   const restrictedEfforts = isCodex
     ? normalizeCodexEffortCandidates(supportedEfforts)
-    : isAgy ? AGY_EFFORT_VALUES.filter(value => agyCatalogEfforts.includes(value))
+    : usesCatalogEfforts ? AGY_EFFORT_VALUES.filter(value => catalogEfforts.includes(value))
     : claudeSetupEfforts(model, supportedEfforts);
   const restricted = restrictedEfforts.length > 0;
-  const globalEfforts = isCodex ? CODEX_EFFORT_VALUES : isAgy && supportedEfforts === undefined ? AGY_EFFORT_VALUES : [];
+  const globalEfforts = isCodex ? CODEX_EFFORT_VALUES : usesCatalogEfforts && supportedEfforts === undefined ? AGY_EFFORT_VALUES : [];
   const candidates = restricted ? restrictedEfforts : globalEfforts;
-  if (isAgy && !candidates.length) throw new Error(`No compatible Antigravity CLI reasoning effort is advertised for ${model || "this model"}.`);
+  if (target === "Antigravity CLI" && !candidates.length) throw new Error(`No compatible Antigravity CLI reasoning effort is advertised for ${model || "this model"}.`);
   if (explicitEffort !== undefined) {
-    if (isAgy) {
-      const requested = assertValidAgyEffort(explicitEffort);
+    if (usesCatalogEfforts) {
+      const requested = target === "Grok CLI" ? assertValidEffort(explicitEffort) : assertValidAgyEffort(explicitEffort);
       if (!candidates.includes(requested)) throw new Error(`${model || "This model"} does not support --effort ${requested}. Choose: ${candidates.join(", ")}.`);
       return { effort: requested, source: "explicit", displayed: false, supportedEfforts: restricted ? candidates : undefined };
     }
@@ -416,9 +422,9 @@ export async function chooseSetupEffort({
   }
   if (!candidates.length) return { effort: undefined, source: "model_default", reason: "no_verified_persistent_effort", displayed: false };
   const shouldPrompt = prompt === undefined ? Boolean(inputStream.isTTY) : prompt;
-  const current = shouldPrompt || isAgy ? currentEffortFor(target) : undefined;
+  const current = shouldPrompt || usesCatalogEfforts ? currentEffortFor(target) : undefined;
   if (!shouldPrompt) {
-    const effort = isAgy && candidates.includes(current) ? current : defaultEffortFor(candidates);
+    const effort = usesCatalogEfforts && candidates.includes(current) ? current : defaultEffortFor(candidates);
     return { effort, source: "default_non_tty", displayed: false, supportedEfforts: restricted ? candidates : undefined };
   }
   const currentIndex = candidates.indexOf(current);
@@ -440,7 +446,7 @@ export async function chooseSetupEffort({
   if (cancelled) throw new Error(`${target} setup cancelled.`);
   const effort = isCodex
     ? resolveCodexEffort(item.value, supportedEfforts).resolvedEffort
-    : isAgy ? item.value
+    : usesCatalogEfforts ? item.value
     : resolveClaudeSetupEffort(item.value, model, supportedEfforts).resolvedEffort;
   return { effort, source: "prompt", displayed: true, supportedEfforts: restricted ? candidates : undefined };
 }

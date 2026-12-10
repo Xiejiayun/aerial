@@ -17,13 +17,14 @@ Usage:
   aerial login [--force]
   aerial setup codex [--model <id>] [--effort <minimal|low|medium|high|xhigh|max|ultra>] [--configure-only] [--verbose]
   aerial setup claude [--model <id>] [--effort <low|medium|high|xhigh|max|ultracode>] [--configure-only] [--verbose]
+  aerial setup grok [--model <id>] [--effort <low|medium|high|xhigh>] [--configure-only] [--verbose]
   aerial setup agy [--model <id>] [--effort <low|medium|high|xhigh>] [--configure-only] [--verbose]
   aerial service install|start|stop|restart|uninstall
   aerial status [--gateway] [--json]
 
 Diagnostics and rollback:
   aerial setup status [--json]
-  aerial setup restore <codex|claude|agy|all> --latest
+  aerial setup restore <codex|claude|agy|grok|all> --latest
   aerial service status [--json]
   aerial teardown
   aerial doctor [--gateway] [--json]

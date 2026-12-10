@@ -9,6 +9,7 @@ import { isAerialKeyHelper } from "./auth-helper.js";
 import { localBaseUrl } from "../shared/urls.js";
 import { claudeModelSettingsKey, claudeNativeModel } from "./claude-model.js";
 
+const isTomlClient = target => target === "codex" || target === "grok";
 const SCHEMA = "aerial.takeover.v1";
 export const takeoverPath = file => `${file}.aerial-state.json`;
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value) && !(value instanceof Date);
@@ -17,7 +18,7 @@ const at = (doc, parts) => parts.reduce((value, key) => owns(value, key) ? value
 
 function parseClient(target, text) {
   if (text === null) return {};
-  const doc = target === "codex" ? parseToml(text) : JSON.parse(text);
+  const doc = isTomlClient(target) ? parseToml(text) : JSON.parse(text);
   if (!object(doc)) throw new Error(`${target} configuration must be an object.`);
   return doc;
 }
@@ -45,13 +46,13 @@ function assign(doc, parts, value) {
 }
 
 function editClient(target, text, edits, baseline) {
-  let content = text || (target === "codex" ? "" : "{}\n");
+  let content = text || (isTomlClient(target) ? "" : "{}\n");
   let doc = parseClient(target, content);
   for (const edit of edits) {
-    if (target === "codex") content = setTomlValue(content, edit.path, edit.value);
+    if (isTomlClient(target)) content = setTomlValue(content, edit.path, edit.value);
     else assign(doc, edit.path, edit.value);
   }
-  if (target === "codex") doc = parseClient(target, content);
+  if (isTomlClient(target)) doc = parseClient(target, content);
   // Remove only containers made empty by undoing managed changes. Unrelated
   // user keys in those containers remain intact.
   const parents = new Map();
@@ -62,16 +63,18 @@ function editClient(target, text, edits, baseline) {
   for (const prefix of [...parents.values()].sort((a, b) => b.length - a.length)) {
     const value = at(doc, prefix);
     if (at(baseline, prefix) === undefined && object(value) && !Object.keys(value).length) {
-      if (target === "codex") {
+      if (isTomlClient(target)) {
         content = setTomlValue(content, prefix, undefined);
         doc = parseClient(target, content);
       } else assign(doc, prefix, undefined);
     }
   }
-  return target === "codex" ? content : `${JSON.stringify(doc, null, 2)}\n`;
+  return isTomlClient(target) ? content : `${JSON.stringify(doc, null, 2)}\n`;
 }
 
 export function dependsOnAerial(target, doc) {
+  if (target === "grok") return Object.values(doc.model || {}).some(entry => entry?.auth_provider === "aerial-grok")
+    || Object.values(doc.auth_provider || {}).some(entry => Array.isArray(entry?.args) && entry.args.slice(-2).join(" ") === "key print");
   if (target === "agy") return Object.hasOwn(doc.customModelsConfig?.customModels || {}, "aerial")
     || doc.model === "Aerial Gemini";
   if (target === "codex") {
@@ -88,6 +91,7 @@ export function dependsOnAerial(target, doc) {
 }
 
 function legacyBaseline(target, text, backups) {
+  if (target === "grok") throw new Error("Grok references Aerial but has no matching takeover baseline. Recover the journal or restore a pre-Aerial backup before continuing.");
   for (const backup of backups) {
     try {
       const original = fs.readFileSync(backup, "utf8");
@@ -149,6 +153,9 @@ export function writeClientTakeover({ target, file, original, next, backups = []
     const applied = parseClient(target, value);
     return current.modelProvider === applied.modelProvider && current.model === applied.model;
   }) : dependsOnAerial(target, current);
+  if (target === "grok" && state && managed && original !== state.applied && original !== state.pending) {
+    state.original = undoTakeover(target, original, current, state);
+  }
   if (!state || !managed || resetBaseline) {
     const baseline = target !== "agy" && dependsOnAerial(target, current)
       ? legacyBaseline(target, original, backups)
@@ -176,17 +183,7 @@ export function detachClientTakeover({ target, file, backups = [] }) {
   let state = readState(target, file);
   if (!state && !dependsOnAerial(target, currentDoc)) return { target, file, ok: true, detached: false, reason: "not_managed" };
   if (!state) state = { ...legacyBaseline(target, current, backups), applied: current, pending: null };
-  const baseline = parseClient(target, state.original);
-  const edits = new Map();
-  for (const managed of [state.applied, state.pending].filter(value => value !== null)) {
-    for (const change of changes(baseline, parseClient(target, managed))) {
-      if (isDeepStrictEqual(at(currentDoc, change.path), change.after)) {
-        edits.set(JSON.stringify(change.path), { path: change.path, value: change.before });
-      }
-    }
-  }
-  const exact = current !== null && (current === state.applied || current === state.pending);
-  const next = exact ? state.original : editClient(target, current, [...edits.values()], baseline);
+  const next = undoTakeover(target, current, currentDoc, state);
   if (dependsOnAerial(target, parseClient(target, next))) {
     throw new Error(`${target} still references Aerial after preserving user edits. Service kept installed. Review ${file} and its pre-Aerial backup, remove the remaining Aerial provider/helper, then rerun aerial teardown.`);
   }
@@ -202,4 +199,18 @@ export function detachClientTakeover({ target, file, backups = [] }) {
   }
   return { target, file, ok: true, detached: true, snapshot, baseline: state.source,
     ...(state.source === "legacy-defaults" ? { note: "Original configuration was unavailable; removed Aerial settings and kept unrelated settings. Client defaults now apply." } : {}) };
+}
+
+function undoTakeover(target, current, currentDoc, state) {
+  const baseline = parseClient(target, state.original);
+  const edits = new Map();
+  for (const managed of [state.applied, state.pending].filter(value => value !== null)) {
+    for (const change of changes(baseline, parseClient(target, managed))) {
+      if (isDeepStrictEqual(at(currentDoc, change.path), change.after)) {
+        edits.set(JSON.stringify(change.path), { path: change.path, value: change.before });
+      }
+    }
+  }
+  const exact = current !== null && (current === state.applied || current === state.pending);
+  return exact ? state.original : editClient(target, current, [...edits.values()], baseline);
 }

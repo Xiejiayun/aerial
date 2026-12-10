@@ -18,10 +18,11 @@ const commands = {
   setup: {
     codex: spec("setup codex [--model <id>] [--effort <level>] [--configure-only] [--verbose]", { values: ["--model", "--effort"], flags: ["--configure-only", "--verbose"] }),
     claude: spec("setup claude [--model <id>] [--effort <level>] [--configure-only] [--verbose]", { values: ["--model", "--effort"], flags: ["--configure-only", "--verbose"] }),
+    grok: spec("setup grok [--model <id>] [--effort <level>] [--configure-only] [--verbose]", { values: ["--model", "--effort"], flags: ["--configure-only", "--verbose"] }),
     agy: spec("setup agy [--model <id>] [--effort <level>] [--configure-only] [--verbose]", { values: ["--model", "--effort"], flags: ["--configure-only", "--verbose"] }),
     all: spec("setup all"), // Keep the actionable migration error in the handler.
     status: spec("setup status [--json]", { flags: ["--json"] }),
-    restore: spec("setup restore <codex|claude|agy|all> --latest", { flags: ["--latest"], positional: 1 })
+    restore: spec("setup restore <codex|claude|agy|grok|all> --latest", { flags: ["--latest"], positional: 1 })
   },
   service: Object.fromEntries(["install", "start", "stop", "restart", "uninstall", "status"].map(action => [
     action, spec(`service ${action}${action === "status" ? " [--json]" : ""}`, { flags: action === "status" ? ["--json"] : [] })

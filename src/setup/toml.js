@@ -100,7 +100,15 @@ export function setTomlValue(content, parts, value) {
     for (const part of [...parts].reverse()) tree = { [part]: tree };
     next = `${next.trimEnd()}${next.trim() ? newline + newline : ""}${stringifyToml(tree).replace(/\n/g, newline)}`;
   } else {
-    const firstTable = readDocument(next).nodes.find(node => node.type === "TOMLTable");
+    const tables = readDocument(next).nodes.filter(node => node.type === "TOMLTable");
+    const parent = tables.filter(table => table.kind !== "array" && startsWithPath(parts, table.resolvedKey) && table.resolvedKey.length < parts.length)
+      .sort((left, right) => right.resolvedKey.length - left.resolvedKey.length)[0];
+    if (parent) {
+      const at = next.indexOf("\n", parent.key.range[1]);
+      const line = parts.slice(parent.resolvedKey.length).map(keyText).join(".") + " = " + inlineValue(value) + newline;
+      return validated(at === -1 ? next + newline + line : next.slice(0, at + 1) + line + next.slice(at + 1));
+    }
+    const firstTable = tables[0];
     const at = firstTable?.range[0] ?? next.length;
     const before = next.slice(0, at);
     const line = `${parts.map(keyText).join(".")} = ${inlineValue(value)}${newline}`;

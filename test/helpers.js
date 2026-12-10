@@ -16,6 +16,7 @@ export function cliEnv(home, extraEnv = {}) {
     HOME: home,
     USERPROFILE: home,
     CODEX_HOME: "",
+    GROK_HOME: "",
     CLAUDE_CONFIG_DIR: "",
     AERIAL_CONFIG_DIR: path.join(home, "config"),
     AERIAL_API_KEY: "",
