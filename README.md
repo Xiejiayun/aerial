@@ -3,7 +3,7 @@
 [![CI](https://github.com/Xiejiayun/aerial/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Xiejiayun/aerial/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/@jiayunxie/aerial.svg)](https://www.npmjs.com/package/@jiayunxie/aerial)
 
-Aerial is a local GitHub Copilot gateway for Codex CLI, Claude Code, Antigravity CLI (`agy`), and Images API clients.
+Aerial is a local GitHub Copilot gateway for Codex CLI, Claude Code, Antigravity CLI (`agy`), Grok CLI, and Images API clients.
 
 It runs on `127.0.0.1:18181` and stores your credentials locally. Requests are forwarded to GitHub Copilot using your own subscription. It is built for personal local use, not for public hosting or account sharing.
 
@@ -24,7 +24,7 @@ Requirements:
 - Node.js 20.18.1+
 - A GitHub account with an active Copilot subscription
 - Direct HTTPS access to GitHub and GitHub Copilot
-- For coding clients: install the client you use (Codex CLI, Claude Code, or Antigravity CLI). API clients need none of these.
+- For coding clients: install the client you use (Codex CLI, Claude Code, Antigravity CLI, or Grok CLI). API clients need none of these.
 
 ```bash
 npm install -g @jiayunxie/aerial@latest
@@ -71,6 +71,8 @@ aerial service install
 Windows registration uses your current user with limited privileges. On Linux, run `aerial start` in a separate terminal and keep it open.
 
 If you only need the Images API, continue with [Generate And Edit Images](#generate-and-edit-images); coding-client setup is optional.
+For Copilot Grok, run `aerial setup grok`, then start a new `grok` session. Aerial selects a Grok model with a Responses route and configures the official Grok Build CLI without an xAI key. See [Grok CLI setup](https://github.com/Xiejiayun/aerial/blob/main/docs/usage.md#grok-cli).
+
 For Copilot Gemini on Windows, run `aerial setup agy`, choose a model and reasoning effort, reopen your terminal application, then run `agy`. To skip the effort prompt, use `aerial setup agy --effort high`. Setup saves the chosen effort as an agy model preset and persists the Gemini key and base URL in your user environment, which also affects other Gemini clients. See [Gemini API and agy configuration](https://github.com/Xiejiayun/aerial/blob/main/docs/usage.md#65-gemini-api-and-antigravity-cli) for recovery and session-specific setup on other platforms. Desktop Antigravity's built-in Agent is not verified.
 
 3. Configure the client you use:
@@ -183,7 +185,7 @@ See the [usage guide](https://github.com/Xiejiayun/aerial/blob/main/docs/usage.m
 - Claude models or the `messages` route are missing: check your subscription, network access, and `aerial probe`.
 - Port conflict on `18181`: run `aerial status` to see whether another process is using the port.
 - `Built-in upstream proxy support was removed`: follow the [migration guide](#upgrading-from-outbound-proxy-mode) before restarting the service.
-- Need to undo setup: run `aerial teardown`, or restore one client with `aerial setup restore <codex|claude> --latest`.
+- Need to undo setup: run `aerial teardown`, or restore one client with `aerial setup restore <codex|claude|agy|grok> --latest`.
 
 ## Notes
 

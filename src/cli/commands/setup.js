@@ -19,11 +19,13 @@ import { verifySetupReadiness } from "../setup-readiness.js";
 import { CLIENTS, validateClientContent } from "../../setup/clients.js";
 import { assertClaudeEnvironment } from "../../setup/claude-conflicts.js";
 import { readAgyUserEnvironment } from "../../setup/agy-environment.js";
+import { checkGrokSetup, setupGrok, isGrokModel } from "../../setup/grok.js";
 import { isAgySetupModel } from "../../setup/agy.js";
 
 async function selectSetupOptions(target, route, args) {
   const configureOnly = args.includes("--configure-only");
   const explicitModel = requiredArgValue(args, "--model");
+  if (target === "Grok CLI" && explicitModel && !isGrokModel(explicitModel)) throw new Error("Grok CLI setup requires a Grok model ID (grok-*).");
   if (target === "Antigravity CLI" && explicitModel && !isAgySetupModel(explicitModel)) {
     throw new Error("Automatic agy setup currently supports gemini-4-neon. For other Gemini models use the documented session-specific configuration.");
   }
@@ -52,7 +54,7 @@ async function selectSetupOptions(target, route, args) {
     target,
     explicitEffort,
     model: selected.model,
-    supportedEfforts: selectedModel?.supportedEfforts ?? (target === "Antigravity CLI" && !configureOnly ? [] : undefined)
+    supportedEfforts: selectedModel?.supportedEfforts ?? (["Antigravity CLI", "Grok CLI"].includes(target) && !configureOnly ? [] : undefined)
   });
   console.log(formatEffortSelection({
     target,
@@ -94,15 +96,17 @@ function printSetupStatus(status) {
 }
 
 export async function runSetupCli(subcommand, rest, { environmentOptions } = {}) {
-  if (["codex", "claude", "agy"].includes(subcommand)) {
+  if (["codex", "claude", "agy", "grok"].includes(subcommand)) {
     const isCodex = subcommand === "codex";
     const isAgy = subcommand === "agy";
-    const cli = isCodex ? "Codex" : isAgy ? "Antigravity CLI" : "Claude Code";
-    const route = isCodex ? "responses" : isAgy ? "gemini" : "messages";
+    const isGrok = subcommand === "grok";
+    const cli = isGrok ? "Grok CLI" : isCodex ? "Codex" : isAgy ? "Antigravity CLI" : "Claude Code";
+    const route = isCodex || isGrok ? "responses" : isAgy ? "gemini" : "messages";
     if (subcommand === "claude") assertClaudeEnvironment(loadConfig());
     if (isAgy) readAgyUserEnvironment(environmentOptions); // Check platform/access before an upstream request.
     const client = CLIENTS[subcommand];
-    if (fs.existsSync(client.file())) {
+    if (isGrok) checkGrokSetup();
+    else if (fs.existsSync(client.file())) {
       validateClientContent(client, fs.readFileSync(client.file()), "Setup aborted: client configuration");
     }
     const options = await selectSetupOptions(cli, route, rest);
@@ -113,6 +117,7 @@ export async function runSetupCli(subcommand, rest, { environmentOptions } = {})
     }
     const result = isCodex
       ? setupCodex({ model: options.model, effort: options.effort, authCommand: codexAuthCommand() })
+      : isGrok ? setupGrok(options)
       : isAgy ? setupAgy({ model: options.model, effort: options.effort, environmentOptions })
       : setupClaude({ model: options.model, effort: options.effort, models: options.models, apiKeyHelper: claudeApiKeyHelper() });
     const config = loadConfig();
@@ -121,12 +126,12 @@ export async function runSetupCli(subcommand, rest, { environmentOptions } = {})
       cli,
       model: result.model,
       effort: result.effort || "client default",
-      proxy: localBaseUrl(config, isCodex ? "/v1" : ""),
+      proxy: localBaseUrl(config, isCodex || isGrok ? "/v1" : ""),
       configFile: result.file,
       aerialConfigFile: configPath(),
       aerialDefaultEffort: config.defaultEffort || "missing",
       backup: result.backup,
-      auth: isCodex ? "command-backed local Aerial key" : isAgy ? "local Aerial key in Windows user environment" : "apiKeyHelper local Aerial key",
+      auth: isCodex || isGrok ? "command-backed local Aerial key" : isAgy ? "local Aerial key in Windows user environment" : "apiKeyHelper local Aerial key",
       readiness,
       verbose: rest.includes("--verbose"),
       notes: isAgy ? [
@@ -153,7 +158,7 @@ export async function runSetupCli(subcommand, rest, { environmentOptions } = {})
   }
   if (subcommand === "restore") {
     const which = rest[0];
-    if (!which) throw new Error("Usage: aerial setup restore <codex|claude|agy|all> --latest");
+    if (!which) throw new Error("Usage: aerial setup restore <codex|claude|agy|grok|all> --latest");
     if (!rest.includes("--latest")) throw new Error("aerial setup restore: only --latest is supported in this release");
     if (which === "all") {
       const { ok, results } = restoreAllClients({ environmentOptions });
@@ -161,7 +166,7 @@ export async function runSetupCli(subcommand, rest, { environmentOptions } = {})
       process.exitCode = ok ? 0 : 1;
       return;
     }
-    if (!Object.hasOwn(CLIENTS, which)) throw new Error(`Unknown restore target: ${which}. Use codex, claude, agy, or all.`);
+    if (!Object.hasOwn(CLIENTS, which)) throw new Error(`Unknown restore target: ${which}. Use codex, claude, agy, grok, or all.`);
     const r = restoreClient(which, { environmentOptions });
     if (r.restored) {
       console.log(`Restored ${which}: ${r.file} <- ${r.from}`);

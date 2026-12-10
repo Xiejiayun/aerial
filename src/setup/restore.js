@@ -11,7 +11,7 @@ const PRE_RESTORE_PREFIX = ".aerial-pre-restore-";
 
 function clientDescriptor(target) {
   const descriptor = CLIENTS[target];
-  if (!descriptor) throw new Error(`Unknown restore target: ${target}. Use codex, claude, agy, or all.`);
+  if (!descriptor) throw new Error(`Unknown restore target: ${target}. Use codex, claude, agy, grok, or all.`);
   return descriptor;
 }
 
@@ -55,8 +55,9 @@ export function restoreClient(target, { now = () => new Date(), environmentOptio
   }
   validateClientContent(clientDescriptor(target), backupContent, "Restore aborted: backup");
   const targetExisted = fs.existsSync(writePath);
-  const previous = target === "agy" && targetExisted ? fs.readFileSync(writePath) : null;
-  const previousTakeover = target === "agy" && fs.existsSync(takeoverPath(file)) ? fs.readFileSync(takeoverPath(file)) : null;
+  const journalRestore = target === "agy" || target === "grok";
+  const previous = journalRestore && targetExisted ? fs.readFileSync(writePath) : null;
+  const previousTakeover = journalRestore && fs.existsSync(takeoverPath(file)) ? fs.readFileSync(takeoverPath(file)) : null;
   const mode = resolveRestoreMode(writePath, latest.path, targetExisted);
   let snapshot;
   const writeOpts = mode !== undefined ? { mode } : undefined;
@@ -69,15 +70,15 @@ export function restoreClient(target, { now = () => new Date(), environmentOptio
     }
     atomicWriteFile(writePath, backupContent, writeOpts);
     written = true;
-    if (target === "agy") {
+    if (journalRestore) {
       // Restoring an earlier effort must keep the original teardown baseline
       // while recording the restored preset as managed. Finish journal writes
       // before the environment transaction so later failure can roll back both.
       recordRestoredClientTakeover({ target, file, content: backupContent.toString("utf8") });
-      restoreAgyEnvironment(file, latest.path, environmentOptions);
+      if (target === "agy") restoreAgyEnvironment(file, latest.path, environmentOptions);
     }
   } catch (err) {
-    if (target === "agy" && written) {
+    if (journalRestore && written) {
       if (previous !== null) writePrivateFile(writePath, previous);
       else fs.unlinkSync(writePath);
       if (previousTakeover !== null) writePrivateFile(takeoverPath(file), previousTakeover);

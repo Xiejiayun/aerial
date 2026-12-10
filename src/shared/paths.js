@@ -18,6 +18,10 @@ export function codexConfigFile() {
   return path.join(process.env.CODEX_HOME?.trim() ? path.resolve(process.env.CODEX_HOME) : path.join(os.homedir(), ".codex"), "config.toml");
 }
 
+export function grokConfigFile() {
+  return path.join(process.env.GROK_HOME?.trim() ? path.resolve(process.env.GROK_HOME) : path.join(os.homedir(), ".grok"), "config.toml");
+}
+
 export function claudeSettingsFile() {
   return path.join(process.env.CLAUDE_CONFIG_DIR?.trim() ? path.resolve(process.env.CLAUDE_CONFIG_DIR) : path.join(os.homedir(), ".claude"), "settings.json");
 }
