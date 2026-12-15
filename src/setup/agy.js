@@ -6,7 +6,7 @@ import { AGY_EFFORT_VALUES, assertValidAgyEffort } from "../shared/effort.js";
 import { localBaseUrl } from "../shared/urls.js";
 import { backupIfExists, backupPathsFor } from "./backups.js";
 import { dependsOnAerial, takeoverPath, writeClientTakeover } from "./takeover.js";
-import { readAgyUserEnvironment, writeAgyUserEnvironment } from "./agy-environment.js";
+import { readAgyUserEnvironment, requireAgySetupPlatform, writeAgyUserEnvironment } from "./agy-environment.js";
 import { readAgyPresets } from "./agy-presets.js";
 
 const SCHEMA = "aerial.agy-environment.v1";
@@ -83,8 +83,10 @@ function attempt(action) {
   try { action(); return true; } catch { return false; }
 }
 
-export function setupAgy({ model, effort = "medium", presets = readAgyPresets(), environmentOptions } = {}) {
+export function setupAgy({ model, effort = "medium", presets, environmentOptions } = {}) {
+  requireAgySetupPlatform(environmentOptions?.platform);
   const selectedEffort = assertValidAgyEffort(effort);
+  presets ??= readAgyPresets();
   const clientModel = presets.find(preset => preset.model === model && preset.effort === selectedEffort)?.label;
   if (!clientModel) throw new Error("No matching native agy preset. Choose a listed model and effort, or use manual --settings and --model configuration.");
   const file = agySettingsFile();
