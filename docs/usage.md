@@ -152,14 +152,15 @@ On Windows, configure Antigravity CLI like the other coding clients:
 ```powershell
 aerial setup agy
 # Or select a model and effort explicitly:
-aerial setup agy --model gemini-4-neon --effort high
+aerial setup agy --model gemini-4-carbon --effort high
 ```
 
-Setup lists Copilot Gemini chat models and asks for a reasoning effort supported
-by the selected model (`low`, `medium`, `high`, or `xhigh`). It checks the local server and sends one
+Setup lists Copilot Gemini chat models that also have a native preset in your
+installed `agy`. It offers only reasoning efforts supported by both catalogs
+(`low`, `medium`, `high`, or `xhigh`). It checks the local server and sends one
 brief native Gemini request before changing client settings. It backs up
 `~/.gemini/antigravity-cli/settings.json`, preserves unrelated settings, and
-selects the matching agy built-in model preset, such as `Gemini 4 Neon (High)`.
+selects the exact agy preset label, such as `Gemini 4 Carbon (High)`.
 It also persists `GEMINI_API_KEY` and
 `GOOGLE_GEMINI_BASE_URL` in the Windows **user environment**. These variables
 apply to other Gemini clients launched by your user as well.
@@ -185,8 +186,9 @@ effort prompt; unsupported explicit levels fail before setup changes settings.
 The saved preset also sets the initial cursor on subsequent setup runs. Under
 non-TTY, setup retains a supported saved effort, otherwise uses `medium` when
 available or the first compatible level. Plain `agy` uses the saved choice;
-`agy --effort high` overrides it for one session. Automatic setup currently
-supports `gemini-4-neon`; use the session-specific configuration below for other models.
+`agy --effort high` overrides it for one session. Offline setup still reads
+the installed agy presets but does not check your Copilot catalog. If your
+Copilot model has no matching native preset, use the session-specific configuration below.
 
 Automatic persistent environment setup is currently Windows-only. For macOS,
 Linux, or a session that should leave the user environment unchanged, use the

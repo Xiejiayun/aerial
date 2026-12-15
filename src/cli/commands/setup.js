@@ -20,15 +20,12 @@ import { CLIENTS, validateClientContent } from "../../setup/clients.js";
 import { assertClaudeEnvironment } from "../../setup/claude-conflicts.js";
 import { readAgyUserEnvironment } from "../../setup/agy-environment.js";
 import { checkGrokSetup, setupGrok, isGrokModel } from "../../setup/grok.js";
-import { isAgySetupModel } from "../../setup/agy.js";
+import { agySetupChoices, readAgyPresets } from "../../setup/agy-presets.js";
 
-async function selectSetupOptions(target, route, args) {
+async function selectSetupOptions(target, route, args, runAgyModels) {
   const configureOnly = args.includes("--configure-only");
   const explicitModel = requiredArgValue(args, "--model");
   if (target === "Grok CLI" && explicitModel && !isGrokModel(explicitModel)) throw new Error("Grok CLI setup requires a Grok model ID (grok-*).");
-  if (target === "Antigravity CLI" && explicitModel && !isAgySetupModel(explicitModel)) {
-    throw new Error("Automatic agy setup currently supports gemini-4-neon. For other Gemini models use the documented session-specific configuration.");
-  }
   if (configureOnly && !explicitModel) throw new Error("--configure-only requires --model <id>; offline setup cannot discover available models.");
   const explicitEffort = requiredArgValue(args, "--effort");
   if (explicitEffort !== undefined) {
@@ -36,9 +33,17 @@ async function selectSetupOptions(target, route, args) {
     else if (target === "Antigravity CLI") assertValidAgyEffort(explicitEffort);
     else assertValidEffort(explicitEffort);
   }
-  const selected = await chooseSetupModel({ target, route, explicitModel });
+  let presets, availableModels;
+  if (target === "Antigravity CLI") {
+    presets = readAgyPresets(runAgyModels);
+    availableModels = agySetupChoices(presets, configureOnly ? undefined : await discoverModelsForRoute(route));
+    if (!availableModels.length || explicitModel && !availableModels.some(choice => choice.id === explicitModel)) {
+      throw new Error(`No compatible agy preset for ${explicitModel || "the available Gemini models"}. Compare agy models with aerial probe, or use session-specific settings. Client configuration was not changed.`);
+    }
+  }
+  const selected = await chooseSetupModel({ target, route, explicitModel, availableModels });
   if (!selected.displayed) {
-    for (const line of formatModelChoices({ target, route, choices: selected.choices, selectedModel: selected.model, source: selected.source, recommended: selected.recommended })) {
+    for (const line of formatModelChoices({ target, route, choices: configureOnly ? [] : selected.choices, selectedModel: selected.model, source: selected.source, recommended: selected.recommended })) {
       console.log(line);
     }
   } else {
@@ -67,6 +72,7 @@ async function selectSetupOptions(target, route, args) {
   return {
     model: selected.model,
     effort: effortChoice.effort,
+    presets,
     modelSource: selected.source,
     effortSource: effortChoice.source,
     modelDisplayed: Boolean(selected.displayed),
@@ -95,7 +101,7 @@ function printSetupStatus(status) {
   }
 }
 
-export async function runSetupCli(subcommand, rest, { environmentOptions } = {}) {
+export async function runSetupCli(subcommand, rest, { environmentOptions, runAgyModels } = {}) {
   if (["codex", "claude", "agy", "grok"].includes(subcommand)) {
     const isCodex = subcommand === "codex";
     const isAgy = subcommand === "agy";
@@ -109,7 +115,7 @@ export async function runSetupCli(subcommand, rest, { environmentOptions } = {})
     else if (fs.existsSync(client.file())) {
       validateClientContent(client, fs.readFileSync(client.file()), "Setup aborted: client configuration");
     }
-    const options = await selectSetupOptions(cli, route, rest);
+    const options = await selectSetupOptions(cli, route, rest, runAgyModels);
     let readiness = { verified: false };
     if (!rest.includes("--configure-only")) {
       console.log(`Checking the local proxy, key helper and ${route} route (one brief upstream request)...`);
@@ -118,7 +124,7 @@ export async function runSetupCli(subcommand, rest, { environmentOptions } = {})
     const result = isCodex
       ? setupCodex({ model: options.model, effort: options.effort, authCommand: codexAuthCommand() })
       : isGrok ? setupGrok(options)
-      : isAgy ? setupAgy({ model: options.model, effort: options.effort, environmentOptions })
+      : isAgy ? setupAgy({ model: options.model, effort: options.effort, presets: options.presets, environmentOptions })
       : setupClaude({ model: options.model, effort: options.effort, models: options.models, apiKeyHelper: claudeApiKeyHelper() });
     const config = loadConfig();
     printSetupCompletionSummary({

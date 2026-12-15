@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-15
+
+### Fixed
+
+- `aerial setup agy` now offers Gemini models and reasoning efforts supported by both Copilot and the installed Antigravity CLI, instead of restricting setup to Neon. Carbon is selectable when available. Existing Neon configurations still work.
+
 ## [0.5.4] - 2026-12-10
 
 ### Added
