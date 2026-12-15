@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { setupAgy, agyStatus, isAgySetupModel, restoreAgyEnvironment, detachAgyEnvironment } from "../src/setup/agy.js";
+import { setupAgy, agyStatus, restoreAgyEnvironment, detachAgyEnvironment } from "../src/setup/agy.js";
+import { readAgyPresets } from "../src/setup/agy-presets.js";
+import { runAgyModels } from "../test-support/agy-presets.js";
 import { agySettingsFile } from "../src/shared/paths.js";
 import { readStoredApiKey, loadConfig, saveConfig } from "../src/shared/config.js";
 import { detachClientTakeover, takeoverPath } from "../src/setup/takeover.js";
@@ -46,7 +48,7 @@ function writeSettings(value) {
   return file;
 }
 const ledgerPath = () => `${agySettingsFile()}.aerial-env.json`;
-const setup = (registry, extra = {}) => setupAgy({ model: "gemini-4-neon", environmentOptions: registry.options, ...extra });
+const setup = (registry, extra = {}) => setupAgy({ model: "gemini-4-neon", presets: readAgyPresets(runAgyModels), environmentOptions: registry.options, ...extra });
 
 test("agy setup merges settings, persists environment, and records the exact pre-setup state privately", () => {
   const original = '{"modelProvider":"other","model":"old","theme":"dark","customModelsConfig":{"otherOption":true,"customModels":{"other":{"modelName":"keep"}}}}\n';
@@ -249,16 +251,26 @@ test("an existing identical built-in preset keeps its exact original config and 
   assert.deepEqual(registry.values, newBaseline);
 });
 
-test("automatic agy setup accepts only the verified built-in model preset", () => {
-  assert.equal(isAgySetupModel("gemini-4-neon"), true);
+test("agy setup rejects IDs without an installed preset before changing settings", () => {
   const registry = fixture();
   for (const model of [undefined, "gemini-test", "gemini-4-neon-latest", "models/gemini-4-neon", "claude-test"]) {
-    assert.equal(isAgySetupModel(model), false);
     assert.throws(() => setup(registry, { model }), /manual --settings and --model/);
   }
   assert.equal(registry.reads, 0);
   assert.equal(registry.writes, 0);
   assert.equal(fs.existsSync(agySettingsFile()), false);
+});
+
+test("setup and restore identify upstream models independently of the native display label", () => {
+  const registry = fixture();
+  setup(registry, { model: "gemini-future", effort: "high" });
+  setup(registry, { model: "gemini-4-carbon" });
+  assert.equal(agyStatus({ environmentOptions: registry.options }).model, "gemini-4-carbon");
+  restoreClient("agy", { environmentOptions: registry.options });
+  const status = agyStatus({ environmentOptions: registry.options });
+  assert.equal(status.clientModel, "Future display label");
+  assert.equal(status.model, "gemini-future");
+  assert.equal(status.effort, "high");
 });
 
 test("manual Aerial config without an environment journal requires explicit recovery before detach", () => {

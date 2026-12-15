@@ -5,7 +5,7 @@ import { readJsonSafely } from "../shared/utils.js";
 import { modelsForRoute } from "../proxy/models.js";
 import { codexStatus, claudeStatus } from "../setup/clients.js";
 import { grokStatus, isGrokModel } from "../setup/grok.js";
-import { agyStatus, isAgySetupModel } from "../setup/agy.js";
+import { agyStatus } from "../setup/agy.js";
 import { claudeSetupEfforts, resolveClaudeSetupEffort } from "../setup/claude-model.js";
 import { requestFailure } from "./errors.js";
 import {
@@ -304,13 +304,14 @@ export async function chooseSetupModel({
   target,
   route,
   explicitModel,
+  availableModels,
   prompt,
   input: inputStream = input,
   output: outputStream = output
 } = {}) {
-  if (explicitModel) return { model: explicitModel, choices: [], source: "explicit" };
-  const discovered = await discoverModelsForRoute(route);
-  const raw = target === "Grok CLI" ? discovered.filter(model => isGrokModel(model.id)) : target === "Antigravity CLI" ? discovered.filter(model => isAgySetupModel(model.id)) : discovered;
+  if (explicitModel) return { model: explicitModel, choices: availableModels ?? [], source: "explicit" };
+  const discovered = availableModels ?? await discoverModelsForRoute(route);
+  const raw = target === "Grok CLI" ? discovered.filter(model => isGrokModel(model.id)) : discovered;
   if (!raw.length) {
     throw new Error(`No Copilot models currently advertise the ${route} route needed by ${target}. Run \`aerial probe\` to inspect the full model list.`);
   }

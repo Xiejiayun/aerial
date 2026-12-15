@@ -3,11 +3,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { setupAgy } from "../src/setup/agy.js";
+import { setupAgy as configureAgy } from "../src/setup/agy.js";
+import { readAgyPresets } from "../src/setup/agy-presets.js";
+import { runAgyModels } from "../test-support/agy-presets.js";
 import { restoreClient, restoreAllClients, detachAllClients } from "../src/setup/restore.js";
 import { takeoverPath } from "../src/setup/takeover.js";
 import { agySettingsFile, claudeSettingsFile, codexConfigFile } from "../src/shared/paths.js";
 
+const setupAgy = options => configureAgy({ presets: readAgyPresets(runAgyModels), ...options });
 const previousEnvironment = { GEMINI_API_KEY: "previous-recovery-fixture-key", GOOGLE_GEMINI_BASE_URL: "https://previous.invalid" };
 const previousSettings = '{"modelProvider":"other","model":"original","theme":"dark","customModelsConfig":{"customModels":{"personal":{"modelName":"gemini-api://gemini-user-model","label":"Personal"}}}}\n';
 

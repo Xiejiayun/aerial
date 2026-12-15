@@ -2,18 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { agySettingsFile, writePrivateFile } from "../shared/paths.js";
 import { ensureApiKey, loadConfig, readStoredApiKey } from "../shared/config.js";
-import { assertValidAgyEffort } from "../shared/effort.js";
+import { AGY_EFFORT_VALUES, assertValidAgyEffort } from "../shared/effort.js";
 import { localBaseUrl } from "../shared/urls.js";
 import { backupIfExists, backupPathsFor } from "./backups.js";
 import { dependsOnAerial, takeoverPath, writeClientTakeover } from "./takeover.js";
-import { readAgyUserEnvironment, writeAgyUserEnvironment } from "./agy-environment.js";
+import { readAgyUserEnvironment, requireAgySetupPlatform, writeAgyUserEnvironment } from "./agy-environment.js";
+import { readAgyPresets } from "./agy-presets.js";
 
-const PRESET = { id: "gemini-4-neon", labels: {
-  low: "Gemini 4 Neon (Low)",
-  medium: "Gemini 4 Neon (Medium)",
-  high: "Gemini 4 Neon (High)",
-  xhigh: "Gemini 4 Neon (XHigh)"
-} };
 const SCHEMA = "aerial.agy-environment.v1";
 const ENV_NAMES = ["GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL"];
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -47,6 +42,8 @@ function readEnvironmentState(file, journalFile = environmentPath(file)) {
   try { state = JSON.parse(text); } catch { /* Report no journal contents. */ }
   if (!object(state) || state.schema !== SCHEMA || state.file !== path.resolve(file)
     || !validEnvironment(state.original) || !validEnvironment(state.applied)
+    || state.presetLabels !== undefined && (!object(state.presetLabels) || !Object.values(state.presetLabels).every(preset =>
+      object(preset) && typeof preset.model === "string" && /^gemini-[a-z0-9][a-z0-9._-]*$/.test(preset.model) && AGY_EFFORT_VALUES.includes(preset.effort)))
     || typeof state.active !== "boolean" || !(state.pending === null || validEnvironment(state.pending))
     || !object(state.backups) || !Object.values(state.backups).every(validEnvironment)
     || !object(state.managedBackups) || Object.keys(state.managedBackups).length !== Object.keys(state.backups).length
@@ -86,14 +83,12 @@ function attempt(action) {
   try { action(); return true; } catch { return false; }
 }
 
-export function isAgySetupModel(model) {
-  return model === PRESET.id;
-}
-
-export function setupAgy({ model, effort = "medium", environmentOptions } = {}) {
-  if (!isAgySetupModel(model)) throw new Error("Automatic agy setup supports gemini-4-neon only. Use manual --settings and --model configuration for another model.");
+export function setupAgy({ model, effort = "medium", presets, environmentOptions } = {}) {
+  requireAgySetupPlatform(environmentOptions?.platform);
   const selectedEffort = assertValidAgyEffort(effort);
-  const clientModel = PRESET.labels[selectedEffort];
+  presets ??= readAgyPresets();
+  const clientModel = presets.find(preset => preset.model === model && preset.effort === selectedEffort)?.label;
+  if (!clientModel) throw new Error("No matching native agy preset. Choose a listed model and effort, or use manual --settings and --model configuration.");
   const file = agySettingsFile();
   const original = readFile(file);
   const current = parseSettings(original);
@@ -125,7 +120,8 @@ export function setupAgy({ model, effort = "medium", environmentOptions } = {}) 
     configAttempted = true;
     const resetBaseline = previousJournal.state?.active === false && previousJournal.state.pending === null;
     const takeover = writeClientTakeover({ target: "agy", file, original, next, backups: backupPathsFor(file), resetBaseline });
-    writeEnvironmentState(file, { ...pending, applied: desired, pending: null, active: true });
+    const presetLabels = { ...previousJournal.state?.presetLabels, ...Object.fromEntries(presets.map(({ label, model, effort }) => [label, { model, effort }])) };
+    writeEnvironmentState(file, { ...pending, applied: desired, pending: null, active: true, presetLabels });
     return { file, backup, ...takeover, model, clientModel, effort: selectedEffort, restartRequired: true };
   } catch {
     let restored = true;
@@ -208,16 +204,21 @@ export function agyStatus({ env = process.env, environmentOptions } = {}) {
     text = readFile(file);
     doc = parseSettings(text);
   } catch { return { ...result, state: "invalid", error: "agy configuration is not valid JSON or has invalid custom model settings." }; }
-  const effort = doc.modelProvider === "gemini" ? Object.entries(PRESET.labels).find(([, label]) => label === doc.model)?.[0] : undefined;
-  if (effort) result.effort = effort;
+  const legacyEffort = doc.modelProvider === "gemini" && /^Gemini 4 Neon \((Low|Medium|High|XHigh)\)$/.exec(doc.model)?.[1].toLowerCase();
+  if (legacyEffort) result.effort = legacyEffort;
   const hasTakeover = fs.existsSync(takeoverPath(file));
   const hasEnvironment = fs.existsSync(environmentPath(file));
   const legacy = dependsOnAerial("agy", doc);
   if (!hasTakeover && !hasEnvironment && !legacy) return { ...result, state: text === null ? "missing" : "not-aerial" };
-  const configured = Boolean(effort);
-  const model = configured ? PRESET.id : undefined;
+  let model = legacyEffort ? "gemini-4-neon" : undefined;
   try {
     const journal = readEnvironmentState(file);
+    const labels = journal.state?.presetLabels;
+    if (doc.modelProvider === "gemini" && labels && Object.hasOwn(labels, doc.model)) {
+      model = labels[doc.model].model;
+      result.effort = labels[doc.model].effort;
+    }
+    const configured = Boolean(result.effort);
     if (journal.state?.active === false && journal.state.pending === null) return { ...result, state: text === null ? "missing" : "not-aerial" };
     if (!journal.state) return { ...result, state: "aerial-drift", model, clientModel: doc.model,
       warning: "agy has no environment recovery journal; its original user environment cannot be restored automatically.",

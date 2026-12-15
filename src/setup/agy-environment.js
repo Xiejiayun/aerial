@@ -50,7 +50,7 @@ try {
 }
 `;
 
-function requireWindows(platform) {
+export function requireAgySetupPlatform(platform = process.platform) {
   if (platform !== "win32") throw new Error("Automatic agy user environment setup is supported only on Windows. Configure GEMINI_API_KEY and GOOGLE_GEMINI_BASE_URL manually on this platform.");
 }
 
@@ -94,7 +94,7 @@ function invoke(script, input, run, action) {
 }
 
 export function readAgyUserEnvironment({ run = spawnSync, platform = process.platform } = {}) {
-  requireWindows(platform);
+  requireAgySetupPlatform(platform);
   const stdout = invoke(READ_SCRIPT, undefined, run, "read");
   try {
     return normalizedValues(JSON.parse(stdout));
@@ -104,6 +104,6 @@ export function readAgyUserEnvironment({ run = spawnSync, platform = process.pla
 }
 
 export function writeAgyUserEnvironment(values, { run = spawnSync, platform = process.platform } = {}) {
-  requireWindows(platform);
+  requireAgySetupPlatform(platform);
   invoke(WRITE_SCRIPT, JSON.stringify(normalizedValues(values)), run, "update");
 }
