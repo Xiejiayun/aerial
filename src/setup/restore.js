@@ -55,9 +55,8 @@ export function restoreClient(target, { now = () => new Date(), environmentOptio
   }
   validateClientContent(clientDescriptor(target), backupContent, "Restore aborted: backup");
   const targetExisted = fs.existsSync(writePath);
-  const journalRestore = target === "agy" || target === "grok";
-  const previous = journalRestore && targetExisted ? fs.readFileSync(writePath) : null;
-  const previousTakeover = journalRestore && fs.existsSync(takeoverPath(file)) ? fs.readFileSync(takeoverPath(file)) : null;
+  const previous = targetExisted ? fs.readFileSync(writePath) : null;
+  const previousTakeover = fs.existsSync(takeoverPath(file)) ? fs.readFileSync(takeoverPath(file)) : null;
   const mode = resolveRestoreMode(writePath, latest.path, targetExisted);
   let snapshot;
   const writeOpts = mode !== undefined ? { mode } : undefined;
@@ -66,19 +65,19 @@ export function restoreClient(target, { now = () => new Date(), environmentOptio
     if (targetExisted) {
       const stamp = now().toISOString().replace(/[:.]/g, "-");
       snapshot = `${writePath}${PRE_RESTORE_PREFIX}${stamp}`;
-      writePrivateFile(snapshot, fs.readFileSync(writePath));
+      writePrivateFile(snapshot, previous);
     }
     atomicWriteFile(writePath, backupContent, writeOpts);
     written = true;
-    if (journalRestore) {
+    if (previousTakeover !== null) {
       // Restoring an earlier effort must keep the original teardown baseline
       // while recording the restored preset as managed. Finish journal writes
       // before the environment transaction so later failure can roll back both.
       recordRestoredClientTakeover({ target, file, content: backupContent.toString("utf8") });
-      if (target === "agy") restoreAgyEnvironment(file, latest.path, environmentOptions);
     }
+    if (target === "agy") restoreAgyEnvironment(file, latest.path, environmentOptions);
   } catch (err) {
-    if (journalRestore && written) {
+    if (written) {
       if (previous !== null) writePrivateFile(writePath, previous);
       else fs.unlinkSync(writePath);
       if (previousTakeover !== null) writePrivateFile(takeoverPath(file), previousTakeover);
