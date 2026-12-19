@@ -21,6 +21,9 @@ export function runConfigCli(subcommand, rest) {
     else if (key === "defaultEffort") config.defaultEffort = assertValidEffort(value);
     else config[key] = value;
     saveConfig(config);
+    if (key === "logLevel") {
+      console.warn("Saved logLevel for compatibility. It does not filter events. Use AERIAL_DEBUG=1 for one-shot CLI events or AERIAL_LOG_FILE for file logging.");
+    }
     return;
   }
   console.log(JSON.stringify(loadConfig({ strict: true }), null, 2));

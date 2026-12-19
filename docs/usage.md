@@ -523,6 +523,8 @@ Stability rules for `aerial.service-status.v1` match `aerial.setup-status.v1`: a
 
 ## 7.7 Logs
 
+`aerial config set logLevel <value>` still saves the value for compatibility and prints a notice on stderr. It does not filter events or disable logging, even when set to `off`. Use `AERIAL_DEBUG=1` for one-shot CLI events and `AERIAL_LOG_FILE` to direct events to a file.
+
 Aerial writes two log files under the configured log directory (default `<config-dir>/logs`, override via `AERIAL_LOG_DIR`). Only the service wrapper opts in to file logging by default; running `aerial start` directly in a terminal still writes structured events to stderr.
 
 - `aerial.log` — primary structured event log (`request_start`, `request_end`, `cache_observe`, `service_install`, etc.). One JSON object per line. Single line cap: 64 KiB; lines larger than that are replaced with a JSON marker `{"ts":...,"event":...,"truncated":true,"originalBytes":N}` so log readers stay parseable. Default file cap: 5 MiB before rotation (override via `AERIAL_LOG_MAX_BYTES`). Default ring size: 3 backups — `aerial.log`, `aerial.log.1`, `aerial.log.2`, `aerial.log.3`; oldest is dropped on the next rotation (override via `AERIAL_LOG_BACKUPS`).
