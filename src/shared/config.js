@@ -19,15 +19,15 @@ export function defaultConfig() {
   };
 }
 
-function objectConfig(value) {
-  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
-}
-
 export function readConfigFileStatus() {
   const file = configPath();
   if (!fs.existsSync(file)) return { file, exists: false, ok: true, value: undefined };
   try {
-    return { file, exists: true, ok: true, value: readJsonIfExists(file) };
+    const value = readJsonIfExists(file);
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      return { file, exists: true, ok: false, error: "Expected a JSON object." };
+    }
+    return { file, exists: true, ok: true, value };
   } catch (err) {
     return { file, exists: true, ok: false, error: err.message };
   }
@@ -39,9 +39,12 @@ export function assertDirectConnection(stored = readConfigFileStatus().value) {
   }
 }
 
-export function loadConfig() {
+export function loadConfig({ strict = false } = {}) {
   const status = readConfigFileStatus();
-  const stored = status.ok ? objectConfig(status.value) : {};
+  if (strict && !status.ok) {
+    throw new Error(`Cannot read ${status.file} as a JSON object. Repair the file or run aerial config reset to replace it with defaults.`);
+  }
+  const stored = status.value ?? {};
   assertDirectConnection(stored);
   const { upstreamProxyMode, upstreamProxyEndpoint, upstreamProxySource, ...loaded } = stored;
   const envRetention = process.env.AERIAL_PROMPT_CACHE_RETENTION;
@@ -75,7 +78,7 @@ function writeStoredApiKey(apiKey) {
 }
 
 export function ensureApiKey() {
-  const config = loadConfig();
+  const config = loadConfig({ strict: true });
   const envKey = process.env.AERIAL_API_KEY;
   if (envKey) {
     config.apiKeyHash = hashApiKey(envKey);

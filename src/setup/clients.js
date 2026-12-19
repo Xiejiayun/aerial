@@ -106,7 +106,7 @@ export function setupClaude({ model, effort, supportedEfforts, models, apiKeyHel
   const backup = backupIfExists(file);
   const takeover = writeClientTakeover({ target: "claude", file, original, next: `${JSON.stringify(next, null, 2)}\n`, backups: backupPathsFor(file) });
   if (normalizedEffort && config.defaultEffort !== normalizedEffort) {
-    saveConfig({ ...loadConfig(), defaultEffort: normalizedEffort });
+    saveConfig({ ...loadConfig({ strict: true }), defaultEffort: normalizedEffort });
   }
   logEvent("setup_write", { target: "claude", file, backup, model: selectedModel, effort: normalizedEffort });
   return { file, backup, ...takeover, model: selectedModel, clientModel, effort: normalizedEffort, effortResolution, apiKeyHelper };
