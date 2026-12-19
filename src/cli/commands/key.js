@@ -2,11 +2,15 @@ import { ensureApiKey } from "../../shared/config.js";
 
 export function runKeyCli(subcommand) {
   if (subcommand === "generate") {
-    const result = ensureApiKey();
-    if (result.apiKey) {
-      console.log("Local Aerial key generated and stored privately.");
-    } else {
+    const { created, source } = ensureApiKey();
+    if (source === "env") {
+      console.log("Local Aerial key from AERIAL_API_KEY stored privately.");
+    } else if (!created) {
       console.log("Aerial API key already configured.");
+    } else if (source === "rotated") {
+      console.log("Previous local Aerial key unavailable. Replacement key generated and stored privately.");
+    } else {
+      console.log("Local Aerial key generated and stored privately.");
     }
     return true;
   }

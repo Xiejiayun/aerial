@@ -9,8 +9,33 @@ test("key generate does not print the raw local key", () => {
   const result = runCli(["key", "generate"], { env });
 
   assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /generated/);
   assert.match(result.stdout, /stored privately/);
   assert.doesNotMatch(result.stdout, /aerial_[A-Za-z0-9_-]+/);
+});
+
+test("key generate distinguishes a supplied key, reuse and replacement without printing values", () => {
+  const home = mkHome("cli-key-feedback");
+  const keyFile = path.join(home, "config", "api_key");
+  const supplied = "aerial_test_cli_feedback";
+  const generate = (key = "") => {
+    const result = runCli(["key", "generate"], { home, extraEnv: { AERIAL_API_KEY: key } });
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stdout + result.stderr, /aerial_[A-Za-z0-9_-]+/);
+    return result.stdout;
+  };
+  const fromEnvironment = generate(supplied);
+  assert.match(fromEnvironment, /AERIAL_API_KEY.*stored privately/);
+  assert.doesNotMatch(fromEnvironment, /generated/);
+  const reused = generate();
+  assert.match(reused, /already configured/);
+  assert.doesNotMatch(reused, /generated/);
+  assert.equal(fs.readFileSync(keyFile, "utf8").trim(), supplied);
+
+  fs.writeFileSync(keyFile, "");
+  assert.match(generate(), /replacement.*stored privately/i);
+  const replacement = fs.readFileSync(keyFile, "utf8").trim();
+  assert.ok(replacement && replacement !== supplied);
 });
 
 test("setup codex configures command-backed auth without requiring AERIAL_API_KEY in the environment", () => {
