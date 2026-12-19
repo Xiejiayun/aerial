@@ -52,7 +52,7 @@ function fakeStreams(stdinText) {
   const inputStream = new PassThrough();
   inputStream.isTTY = true;
   inputStream.setRawMode = () => {};
-  setImmediate(() => inputStream.write(stdinText));
+  if (stdinText !== undefined) setImmediate(() => inputStream.write(stdinText));
   const chunks = [];
   const outputStream = new Writable({
     write(chunk, _enc, cb) { chunks.push(chunk.toString()); cb(); }
@@ -171,6 +171,34 @@ test("q cancels the effort selector instead of selecting the highlighted row", a
     () => chooseSetupEffort({ target: "Codex", input: inputStream, output: outputStream }),
     /Codex setup cancelled\./
   );
+});
+
+for (const event of ["Ctrl+D", "end", "close", "error"]) {
+  test(`selector restores the terminal and does not accept a row on ${event}`, async () => {
+    const { inputStream, outputStream, getOutput } = fakeStreams();
+    const modes = [];
+    inputStream.setRawMode = enabled => modes.push(enabled);
+    inputStream.pause();
+    const result = chooseSetupEffort({ target: "Codex", input: inputStream, output: outputStream });
+    if (event === "Ctrl+D") inputStream.write("\x04");
+    else if (event === "error") inputStream.emit("error", new Error("input failed"));
+    else inputStream.emit(event);
+    inputStream.emit("keypress", "\r", { name: "return" });
+    await assert.rejects(result, event === "error" ? /input failed/ : /Codex setup cancelled/);
+    assert.deepEqual(modes, [true, false]);
+    assert.equal(inputStream.isPaused(), true);
+    for (const name of ["keypress", "end", "close", "error"]) assert.equal(inputStream.listenerCount(name), 0);
+    assert.equal(getOutput().split("\x1b[?25h").length, 2);
+  });
+}
+
+test("a closed input cannot open another menu or accept the default model", async () => {
+  const { inputStream, outputStream, getOutput } = fakeStreams();
+  inputStream.destroy();
+  const result = chooseSetupModel({ target: "Codex", input: inputStream, output: outputStream, availableModels: [{ id: "gpt-5.4" }] });
+  inputStream.emit("keypress", "\r", { name: "return" });
+  await assert.rejects(result, /Codex setup cancelled/);
+  assert.doesNotMatch(getOutput(), /\x1b\[\?25l/);
 });
 
 test("agy effort selection offers only the model's compatible levels and honors the selected row", async () => {

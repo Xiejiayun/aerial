@@ -60,6 +60,8 @@ Aerial asks you to choose a compatible model and effort, checks the running loca
 
 The model and effort menus require both standard input and standard output to be interactive terminals. Redirecting either stream or setting `TERM=dumb` selects non-interactive defaults without waiting for input. Pass `--model` and `--effort` to choose explicitly in scripts.
 
+In a menu, use the arrow keys to move and Enter to confirm. Press `q`, Escape, Ctrl+C or Ctrl+D to cancel. If input closes while a menu is open, setup cancels rather than applying the highlighted option.
+
 ## 3. Login To GitHub
 
 ```bash

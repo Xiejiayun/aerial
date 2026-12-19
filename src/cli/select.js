@@ -143,6 +143,7 @@ async function select({
   output: outputStream = output
 } = {}) {
   if (!items.length) throw new Error("select requires at least one item");
+  if (inputStream.destroyed || inputStream.readableEnded) return { cancelled: true };
   let cursor = Math.min(Math.max(initialIndex, 0), items.length - 1);
   let drawn = 0;
 
@@ -157,21 +158,27 @@ async function select({
   const wasPaused = inputStream.isPaused();
   readline.emitKeypressEvents(inputStream);
   if (inputStream.isTTY && inputStream.setRawMode) inputStream.setRawMode(true);
-  inputStream.resume();
   outputStream.write(HIDE_CURSOR);
   render();
 
-  return await new Promise((resolve) => {
-    const cleanup = () => {
+  return await new Promise((resolve, reject) => {
+    const finish = (cancelled, error) => {
       inputStream.removeListener("keypress", onKeypress);
-      if (inputStream.isTTY && inputStream.setRawMode) inputStream.setRawMode(wasRaw);
+      inputStream.removeListener("end", cancel);
+      inputStream.removeListener("close", cancel);
+      inputStream.removeListener("error", onError);
+      if (!inputStream.destroyed && inputStream.isTTY && inputStream.setRawMode) inputStream.setRawMode(wasRaw);
       // Restore stdin to its prior flow state. emitKeypressEvents/resume left it
       // flowing; if it started paused (the usual CLI case), re-pausing lets the
       // event loop drain so the process exits after the final selection — while
       // still allowing a subsequent select() in the same run to resume cleanly.
       if (wasPaused) inputStream.pause();
       outputStream.write("\n" + SHOW_CURSOR);
+      if (error) reject(error);
+      else resolve({ index: cursor, item: items[cursor], cancelled });
     };
+    const cancel = () => finish(true);
+    const onError = error => finish(true, error);
     const onKeypress = (str, key) => {
       if (!key) return;
       if (key.name === "up" || key.name === "k") {
@@ -181,11 +188,9 @@ async function select({
         cursor = (cursor + 1) % items.length;
         render();
       } else if (key.name === "return" || key.name === "enter") {
-        cleanup();
-        resolve({ index: cursor, item: items[cursor], cancelled: false });
-      } else if (key.name === "q" || key.name === "escape" || (key.ctrl && key.name === "c")) {
-        cleanup();
-        resolve({ index: cursor, item: items[cursor], cancelled: true });
+        finish(false);
+      } else if (key.name === "q" || key.name === "escape" || (key.ctrl && ["c", "d"].includes(key.name))) {
+        cancel();
       } else if (/^[1-9]$/.test(str || "")) {
         const target = Number(str) - 1;
         if (target < items.length) {
@@ -195,6 +200,10 @@ async function select({
       }
     };
     inputStream.on("keypress", onKeypress);
+    inputStream.once("end", cancel);
+    inputStream.once("close", cancel);
+    inputStream.once("error", onError);
+    inputStream.resume();
   });
 }
 
