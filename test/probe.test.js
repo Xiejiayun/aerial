@@ -102,14 +102,50 @@ test("runProbe live checks first model for each route", async () => {
       { id: "image-test", supported_endpoints: ["/v1/images/generations", "/v1/images/edits"] }
     ] });
     const body = parseForwardedJson(init);
-    return Response.json({ ok: true, model: body.model, usage: { input_tokens: 1, output_tokens: 1, input_tokens_details: { cached_tokens: 0 } } });
+    const result = String(url).endsWith("/responses") ? { object: "response", output: [] }
+      : String(url).endsWith("/messages") ? { type: "message", content: [] }
+      : { choices: [{ message: { role: "assistant", content: "OK" } }] };
+    return Response.json({ ...result, model: body.model, usage: { input_tokens: 1, output_tokens: 1, input_tokens_details: { cached_tokens: 0 } } });
   };
 
   const report = await runProbe({ live: true });
   assert.equal(report.ok, true);
   assert.deepEqual(report.routes.map((route) => route.route), ["responses", "messages", "chat"]);
   assert.equal(report.routes.every((route) => route.ok), true);
+  assert.ok(report.routes.every(route => route.usage.input === 1 && route.usage.cached === 0));
   assert.equal(calls.some(url => url.includes("/images/")), false, "--live must not spend image allowance");
+});
+
+test("probe --live rejects failed and malformed HTTP 200 responses without echoing raw output", () => {
+  const preload = `${failingRoutes.toString()}
+    globalThis.fetch = async url => {
+      if (String(url).endsWith("/responses")) return Response.json({ object: "response", output: [], status: "failed" });
+      if (String(url).endsWith("/messages")) return Response.json({ type: "error", error: { message: "model unavailable" } });
+      if (String(url).endsWith("/chat/completions")) return new Response("private upstream page");
+      return failingRoutes(url);
+    };`;
+  const result = spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(preload)}`, cliPath, "probe", "--live", "--json"], { env: process.env, encoding: "utf8" });
+  assert.equal(result.status, 1, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.ok, false);
+  assert.deepEqual(report.routes.map(route => route.route), ["responses", "messages", "chat"]);
+  assert.ok(report.routes.every(route => !route.ok && route.status === 200 && route.error && !route.usage));
+  const output = formatProbeReport(report);
+  assert.match(output, /model unavailable/);
+  assert.match(output, /chat: fail status=200/);
+  assert.doesNotMatch(result.stdout + output, /private upstream page/);
+});
+
+test("live probe checks the expected response shape per route and still reports successful routes", async () => {
+  globalThis.fetch = async url => {
+    if (String(url).endsWith("/responses")) return Response.json({ type: "message", content: [] });
+    if (String(url).endsWith("/messages")) return Response.json({ type: "message", content: [] });
+    if (String(url).endsWith("/chat/completions")) return Response.json({ choices: [] });
+    return failingRoutes(url);
+  };
+  const report = await runProbe({ live: true });
+  assert.equal(report.ok, false);
+  assert.deepEqual(report.routes.map(route => route.ok), [false, true, false]);
 });
 
 test("an image-only catalog does not trigger image inference during a live probe", async () => {

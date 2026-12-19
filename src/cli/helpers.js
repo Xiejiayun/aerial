@@ -49,6 +49,14 @@ export function parseConfigHost(value) {
   throw new Error("host must be a loopback address: 127.0.0.1, localhost, or ::1");
 }
 
+export function isConversationResponse(route, body) {
+  if (body?.error || body?.status === "failed" || body?.status === "cancelled") return false;
+  if (route === "responses") return body?.object === "response" && Array.isArray(body.output);
+  if (route === "messages") return body?.type === "message" && Array.isArray(body.content);
+  if (route === "chat") return Array.isArray(body?.choices) && body.choices.some(choice => choice?.message?.role === "assistant");
+  return false;
+}
+
 export function computeAppStatus(setup, service, { gateway = false } = {}) {
   const githubTokenPresent = setup.auth.github_token.source !== "missing";
   const apiKeyPresent = setup.auth.api_key.exists;

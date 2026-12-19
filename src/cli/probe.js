@@ -2,6 +2,7 @@ import { proxyChatCompletions, proxyMessages, proxyModels, proxyResponses } from
 import { readJsonSafely } from "../shared/utils.js";
 import { aerialRoutes, usageSummary } from "../proxy/models.js";
 import { supportedReasoningEfforts } from "../proxy/model-catalog.js";
+import { isConversationResponse } from "./helpers.js";
 
 function modelRoutes(model) {
   return aerialRoutes(model);
@@ -19,14 +20,16 @@ async function probeRoute(name, model, handler, payload, headers = {}) {
       body: JSON.stringify(payload)
     }));
     const body = await readJsonSafely(response);
+    const ok = response.ok && isConversationResponse(name, body);
+    const error = body?.error || (response.ok ? { message: `Invalid or failed ${name} response.` } : body);
     return {
       route: name,
       model: model.id,
-      ok: response.ok,
+      ok,
       status: response.status,
       contentType: response.headers.get("content-type") || undefined,
-      usage: response.ok ? usageSummary(body) : undefined,
-      error: response.ok ? undefined : body.error || body
+      usage: ok ? usageSummary(body) : undefined,
+      error: ok ? undefined : error
     };
   } catch (error) {
     return { route: name, model: model.id, ok: false, error: { message: error.message || String(error) } };
