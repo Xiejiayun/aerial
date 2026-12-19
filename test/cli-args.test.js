@@ -43,6 +43,37 @@ test("help on every mutating command exits without touching configuration", () =
   }
 });
 
+test("a blank --config-dir cannot redirect a reset to the platform default", () => {
+  const home = mkHome("blank-config-dir");
+  const env = cliEnv(home, { APPDATA: home, XDG_CONFIG_HOME: home });
+  const root = process.platform === "darwin" ? path.join(home, "Library", "Application Support") : home;
+  const file = path.join(root, "aerial", "config.json");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const original = '{"port":19999,"custom":"preserve"}\n';
+  fs.writeFileSync(file, original);
+  const result = runCli(["--config-dir", "   ", "config", "reset"], { env });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /--config-dir requires a directory/);
+  assert.equal(fs.readFileSync(file, "utf8"), original);
+  assert.equal(fs.existsSync(env.AERIAL_CONFIG_DIR), false);
+
+  const directory = path.join(home, "config with spaces");
+  const valid = runCli(["--config-dir", directory, "config", "set", "port", "19181"], { env });
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(directory, "config.json"), "utf8")).port, 19181);
+  assert.equal(fs.readFileSync(file, "utf8"), original);
+});
+
+test("blank model values cannot write offline client settings or initialize Aerial", () => {
+  for (const target of ["codex", "claude"]) {
+    const home = mkHome("blank-model");
+    const result = runCli(["setup", target, "--configure-only", "--model", " \t "], { home });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /--model requires a value/);
+    assert.deepEqual(fs.readdirSync(home), []);
+  }
+});
+
 test("invalid options, extra arguments and missing values fail before dispatch", () => {
   for (const args of [
     ["teardown", "--latest"], ["config", "reset", "extra"], ["config", "oops"],

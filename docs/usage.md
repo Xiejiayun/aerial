@@ -367,6 +367,8 @@ Use `responses` models for Codex, `messages` models for Claude Code, and `chat` 
 Setup, status, restore, and teardown honor `CODEX_HOME` and `CLAUDE_CONFIG_DIR`;
 otherwise they use `~/.codex` and `~/.claude`. Set `AERIAL_CONFIG_DIR` or use
 `aerial --config-dir <directory> <command>` to select Aerial's own configuration.
+Quote paths containing spaces. The CLI rejects empty or whitespace-only option
+values, including `--config-dir` and `--model`, before changing any files.
 Generated key helpers and service wrappers remember its absolute directory, so
 they work when a GUI client or a new terminal does not inherit that environment.
 
