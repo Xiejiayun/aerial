@@ -83,6 +83,9 @@ export function ensureApiKey() {
   const config = loadStoredConfig();
   const envKey = process.env.AERIAL_API_KEY;
   if (envKey) {
+    if (envKey !== envKey.trim()) {
+      throw new Error("AERIAL_API_KEY contains leading or trailing whitespace. Correct it or unset it before retrying.");
+    }
     config.apiKeyHash = hashApiKey(envKey);
     writeStoredApiKey(envKey);
     saveConfig(config);

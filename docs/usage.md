@@ -108,7 +108,9 @@ refresh_interval_ms = 0
 
 The local key is generated and stored by Aerial automatically. Users do not need to run `aerial key generate`, copy a key into `~/.codex/config.toml`, or export `AERIAL_API_KEY`.
 
-`aerial key generate` reuses an existing local key rather than rotating it. If only the saved hash remains, Aerial generates a replacement. If `AERIAL_API_KEY` is set to a nonempty value, Aerial stores that value instead. The command reports which action it took without printing the key.
+`aerial key generate` reuses an existing local key rather than rotating it. If only the saved hash remains, Aerial generates a replacement. The command reports which action it took without printing the key.
+
+A nonempty `AERIAL_API_KEY` overrides the stored key and is saved locally. An empty string acts like an unset variable. Aerial rejects whitespace-only values and keys with leading or trailing whitespace before replacing the saved key or configuration. Correct or unset the variable and retry.
 
 For an isolated offline configuration, set `AERIAL_CONFIG_DIR` and the client directory (`CODEX_HOME` or `CLAUDE_CONFIG_DIR`) to temporary directories and pass `--configure-only --model <id>`.
 

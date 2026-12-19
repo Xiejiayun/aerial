@@ -38,6 +38,30 @@ test("key generate distinguishes a supplied key, reuse and replacement without p
   assert.ok(replacement && replacement !== supplied);
 });
 
+test("blank or padded key overrides never replace the saved key or client configuration", () => {
+  const home = mkHome("cli-invalid-key-override");
+  const env = cliEnv(home, { AERIAL_API_KEY: "aerial_fixture_existing" });
+  const initial = runCli(["key", "generate"], { env });
+  assert.equal(initial.status, 0, initial.stderr);
+  const keyFile = path.join(env.AERIAL_CONFIG_DIR, "api_key");
+  const configFile = path.join(env.AERIAL_CONFIG_DIR, "config.json");
+  const key = fs.readFileSync(keyFile);
+  const config = fs.readFileSync(configFile);
+  for (const [args, override] of [
+    [["key", "generate"], "   "],
+    [["key", "print"], " aerial_fixture_padded"],
+    [["setup", "codex", "--configure-only", "--model", "demo"], "aerial_fixture_padded\t"]
+  ]) {
+    const result = runCli(args, { env: { ...env, AERIAL_API_KEY: override } });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /AERIAL_API_KEY.*whitespace/);
+    assert.doesNotMatch(result.stdout + result.stderr, /aerial_fixture/);
+    assert.ok(fs.readFileSync(keyFile).equals(key));
+    assert.ok(fs.readFileSync(configFile).equals(config));
+    assert.equal(fs.existsSync(path.join(home, ".codex")), false);
+  }
+});
+
 test("setup codex configures command-backed auth without requiring AERIAL_API_KEY in the environment", () => {
   const home = mkHome("cli-codex-auth");
   const result = runCli(["setup", "codex", "--configure-only", "--model", "gpt-codex-test"], { home });
