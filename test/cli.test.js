@@ -276,6 +276,7 @@ test("aerial --help lists separate Codex and Claude effort vocabularies", () => 
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /setup codex.*--effort <minimal\|low\|medium\|high\|xhigh\|max\|ultra>/);
   assert.match(result.stdout, /setup claude.*--effort <low\|medium\|high\|xhigh\|max\|ultracode>/);
+  assert.match(result.stdout, /setup agy.*Windows only/);
   assert.doesNotMatch(result.stdout, /aerial proxy status/);
   assert.match(result.stdout, /aerial update \[--check\]/);
 });
