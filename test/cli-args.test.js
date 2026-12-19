@@ -2,9 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { once } from "node:events";
+import { createServer } from "node:net";
 import { validateCliArgs } from "../src/cli/args.js";
 import { spawnSync } from "node:child_process";
-import { cliPath, mkHome, runCli } from "./helpers.js";
+import { cliEnv, cliPath, mkHome, runCli } from "./helpers.js";
 
 test("lightweight commands run without loading transport or TOML packages", () => {
   const home = mkHome("lightweight");
@@ -55,6 +57,22 @@ test("invalid options, extra arguments and missing values fail before dispatch",
   for (const command of ["status", "doctor"]) assert.deepEqual(validateCliArgs([command, "--gateway", "--json"]), { help: false });
   assert.deepEqual(validateCliArgs(["update", "--check"]), { help: false });
   assert.deepEqual(validateCliArgs(["upgrade"]), { help: false });
+});
+
+test("start reports an occupied loopback port without an uncaught exception", async context => {
+  const listener = createServer().listen(0, "127.0.0.1");
+  await once(listener, "listening");
+  context.after(() => new Promise(resolve => listener.close(resolve)));
+  const port = String(listener.address().port);
+  const result = spawnSync(process.execPath, [cliPath, "start", "--host", "127.0.0.1", "--port", port], {
+    env: cliEnv(mkHome("start-occupied")), encoding: "utf8", timeout: 15000, windowsHide: true
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.ok(result.stderr.includes(`127.0.0.1:${port}`));
+  assert.match(result.stderr, /EADDRINUSE.*aerial start --port/);
+  assert.doesNotMatch(result.stderr, /Unhandled 'error' event|\n\s+at |server_start/);
+  assert.equal(listener.listening, true);
 });
 
 test("invalid start bind arguments do not create credentials or start a server", () => {

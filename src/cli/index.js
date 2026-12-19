@@ -81,7 +81,7 @@ async function main() {
 
   if (command === "start") {
     const { runStartCli } = await import("./commands/start.js");
-    runStartCli(args);
+    await runStartCli(args);
     longRunning = true;
     return;
   }
