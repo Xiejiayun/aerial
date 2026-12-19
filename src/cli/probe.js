@@ -51,18 +51,16 @@ function summarizeModels(models) {
 
 export async function runProbe({ live = false } = {}) {
   const context = { generatedAt: new Date().toISOString(), live, scope: "proxy-handlers", notChecked: ["running-service", "client-configuration", "image-inference"] };
-  let modelsResponse;
+  let models;
   try {
-    modelsResponse = await proxyModels(new Request("http://aerial.local/v1/models", { method: "GET" }));
+    const response = await proxyModels(new Request("http://aerial.local/v1/models", { method: "GET" }));
+    const payload = await readJsonSafely(response);
+    if (!response.ok) return { ...context, ok: false, status: response.status, error: payload?.error || payload };
+    models = payload.data;
   } catch (error) {
     return { ...context, ok: false, error: { message: error.message || String(error) } };
   }
-  const modelsPayload = await readJsonSafely(modelsResponse);
-  if (!modelsResponse.ok) {
-    return { ...context, ok: false, status: modelsResponse.status, error: modelsPayload.error || modelsPayload };
-  }
 
-  const models = Array.isArray(modelsPayload.data) ? modelsPayload.data : [];
   const report = {
     ok: true,
     ...context,

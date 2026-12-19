@@ -538,6 +538,8 @@ aerial probe
 
 This prints the current model matrix returned by Copilot plus Aerial's route annotations. It is the fastest way to see which models currently expose `responses`, `messages`, `chat`, `image_generation`, or `image_edit` routes. Image models count toward `summary.imageGenerations` and `summary.imageEdits` in JSON reports.
 
+If Copilot reports success but returns an invalid catalog (for example, HTML or entries without model IDs), `/v1/models` returns a JSON error with status `502` and `aerial probe` exits with status `1` without attempting inference. An empty `data` array is a valid catalog, but has no routes for `--live` to check.
+
 For internal routing decisions, the gateway caches model capabilities for 30 seconds per upstream token fingerprint. It keeps at most eight recently used catalogs in memory. If a refresh fails, Aerial can reuse a retained catalog for the same fingerprint and retries on the next lookup. This cache does not serve `/v1/models` or `aerial probe`.
 
 For a low-cost end-to-end check:

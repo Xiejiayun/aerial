@@ -21,14 +21,22 @@ export function aerialSupportForModel(model) {
 }
 
 export async function annotateModelsResponse(response) {
-  const contentType = response.headers.get("content-type") || "";
-  if (!response.ok || !contentType.includes("application/json")) return response;
-  const payload = await response.json();
-  if (!Array.isArray(payload.data)) return Response.json(payload, { status: response.status, headers: copyResponseHeaders(response) });
+  if (!response.ok) return response;
+  const headers = copyResponseHeaders(response);
+  headers.set("content-type", "application/json");
+  let payload;
+  try {
+    payload = await response.json();
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+  if (payload?.error || !Array.isArray(payload?.data) || payload.data.some(model => typeof model?.id !== "string" || !model.id.trim())) {
+    return Response.json({ error: { type: "upstream_error", message: "Copilot returned an invalid model catalog." } }, { status: 502, headers });
+  }
   return Response.json({
     ...payload,
     data: payload.data.map((model) => ({ ...model, aerial: aerialSupportForModel(model) }))
-  }, { status: response.status, headers: copyResponseHeaders(response) });
+  }, { status: response.status, headers });
 }
 
 export function aerialRoutes(model) {

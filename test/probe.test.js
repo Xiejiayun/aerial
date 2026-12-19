@@ -52,6 +52,45 @@ test("runProbe returns annotated model matrix without live route checks", async 
   assert.match(formatProbeReport(report), /image-test: routes=image_generation,image_edit/);
 });
 
+test("probe rejects invalid catalogs before live requests but permits a valid empty catalog", async () => {
+  let inferenceCalls = 0;
+  let catalog;
+  globalThis.fetch = async url => {
+    if (String(url).includes("copilot_internal")) return Response.json({ token: "test-token" });
+    if (String(url).endsWith("/models")) return catalog;
+    inferenceCalls++;
+    throw new Error("Unexpected inference request");
+  };
+  for (catalog of [
+    new Response("upstream page"), new Response("{", { headers: { "content-type": "application/json" } }),
+    Response.json(null), Response.json({ error: { message: "upstream page" } }), Response.json({ data: {} }),
+    Response.json({ data: [null] }), Response.json({ data: [{ supported_endpoints: ["/responses"] }] }),
+    Response.json({ data: [{ id: "  " }] })
+  ]) {
+    const report = await runProbe({ live: true });
+    assert.equal(report.ok, false);
+    assert.equal(report.status, 502);
+    assert.match(formatProbeReport(report), /invalid model catalog/);
+    assert.doesNotMatch(JSON.stringify(report), /upstream page/);
+  }
+  assert.equal(inferenceCalls, 0);
+  catalog = Response.json({ data: [] });
+  const empty = await runProbe();
+  assert.equal(empty.ok, true);
+  assert.deepEqual(empty.models, []);
+});
+
+test("probe --json exits nonzero for an HTTP 200 error envelope", () => {
+  const preload = `globalThis.fetch = async url => String(url).includes("copilot_internal")
+    ? Response.json({ token: "test-token" }) : Response.json({ error: { message: "upstream page" } });`;
+  const result = spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(preload)}`, cliPath, "probe", "--json"], { env: process.env, encoding: "utf8" });
+  assert.equal(result.status, 1, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.ok, false);
+  assert.equal(report.status, 502);
+  assert.match(report.error.message, /invalid model catalog/);
+});
+
 test("runProbe live checks first model for each route", async () => {
   const calls = [];
   globalThis.fetch = async (url, init = {}) => {
