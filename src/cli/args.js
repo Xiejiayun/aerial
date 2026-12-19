@@ -34,10 +34,14 @@ const commands = {
   }
 };
 
+function missingOptionValue(value) {
+  return !value?.trim() || value.startsWith("-");
+}
+
 export function parseGlobalArgs(args) {
   if (args[0] !== "--config-dir") return { args };
   const configDir = args[1];
-  if (!configDir || configDir.startsWith("-")) throw new Error("--config-dir requires a directory.");
+  if (missingOptionValue(configDir)) throw new Error("--config-dir requires a directory.");
   if (args.length < 3) throw new Error("Usage: aerial --config-dir <directory> <command>");
   return { args: args.slice(2), configDir };
 }
@@ -69,7 +73,7 @@ export function validateCliArgs(args) {
     seen.add(arg);
     if (rule.values.includes(arg)) {
       const value = rest[++i];
-      if (!value || value.startsWith("-")) throw new Error(`${arg} requires a value. Usage: aerial ${rule.usage}`);
+      if (missingOptionValue(value)) throw new Error(`${arg} requires a value. Usage: aerial ${rule.usage}`);
     }
   }
   if (positional.length !== rule.positional) throw new Error(`Usage: aerial ${rule.usage}`);
