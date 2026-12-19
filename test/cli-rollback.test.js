@@ -86,6 +86,27 @@ test("aerial setup restore codex without --latest exits 1", () => {
   assert.match(r.stderr, /only --latest is supported/);
 });
 
+test("setup restore accepts --latest before the target and preserves exact snapshot bytes", () => {
+  const home = mkHome("restore-flag-first");
+  const directory = path.join(home, ".codex");
+  const file = path.join(directory, "config.toml");
+  const original = Buffer.from('# original settings\r\nmodel = "original"\r\n');
+  fs.mkdirSync(directory);
+  fs.writeFileSync(file, original);
+  const setup = runCli(["setup", "codex", "--configure-only", "--model", "demo"], home);
+  assert.equal(setup.status, 0, setup.stderr);
+  const configured = fs.readFileSync(file);
+  assert.notDeepEqual(configured, original);
+
+  const restored = runCli(["setup", "restore", "--latest", "codex"], home);
+  assert.equal(restored.status, 0, restored.stderr);
+  assert.match(restored.stdout, /Restored codex:/);
+  assert.deepEqual(fs.readFileSync(file), original);
+  const snapshots = fs.readdirSync(directory).filter(name => name.startsWith("config.toml.aerial-pre-restore-"));
+  assert.equal(snapshots.length, 1);
+  assert.deepEqual(fs.readFileSync(path.join(directory, snapshots[0])), configured);
+});
+
 test("aerial setup restore codex --latest exits 0 when no backup", () => {
   const home = mkHome("no-backup");
   const r = runCli(["setup", "restore", "codex", "--latest"], home);
