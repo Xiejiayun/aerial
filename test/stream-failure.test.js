@@ -106,6 +106,29 @@ test("failure observation handles split UTF-8, CRLF and multiline SSE data", asy
   assert.equal(logs[0].errorCode, "server_error");
 });
 
+test("SSE observation separates bare CR, split CRLF and LF frames without changing bytes", async () => {
+  const source = ': heartbeat\r\revent: error\rdata: {"message":"失败"}\r\r' +
+    'data: {"usage":\r\ndata: {"cache_read_input_tokens":7}}\r\n\ndata: {"id":"last"}';
+  const chunks = Array.from(Buffer.from(source), (byte) => Buffer.from([byte]));
+  const payloads = [];
+  const logs = await observe(source, { chunks, context: { onResponsePayload: (payload) => payloads.push(payload) } });
+  assert.deepEqual(payloads, [{ message: "失败" }, { usage: { cache_read_input_tokens: 7 } }, { id: "last" }]);
+  assert.equal(logs.find((entry) => entry.event === "upstream_response_failed").message, "失败");
+  assert.deepEqual(logs.find((entry) => entry.event === "cache_observe").usage, { cacheRead: 7 });
+});
+
+test("a large fragmented SSE payload reaches the replay observer exactly once", async () => {
+  const payload = { text: "x".repeat(1024 * 1024) };
+  const source = `data: ${JSON.stringify(payload)}\r\n\r\ndata: [DONE]\n\n`;
+  const bytes = Buffer.from(source);
+  const chunks = [];
+  for (let offset = 0; offset < bytes.length; offset += 1024) chunks.push(bytes.subarray(offset, offset + 1024));
+  const payloads = [];
+  const logs = await observe(source, { chunks, context: { onResponsePayload: (value) => payloads.push(value) } });
+  assert.deepEqual(payloads, [payload]);
+  assert.deepEqual(logs, []);
+});
+
 test("top-level and nested error events are observed without cache hints", async () => {
   for (const payload of [
     { type: "error", code: "rate_limit_exceeded", message: "Try later" },
