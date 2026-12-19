@@ -58,6 +58,8 @@ aerial setup claude
 
 Aerial asks you to choose a compatible model and effort, checks the running local proxy, executes its generated key helper, and sends one brief inference request through the selected route. That request consumes a small amount of Copilot usage. It writes the client configuration only after these checks pass; failure leaves the client file unchanged. Run `aerial login` and start the proxy before setup. Use `--configure-only --model <id>` to deliberately save offline settings without a catalog lookup or inference check; the result is marked unverified. Add `--verbose` to show configuration paths, backups, and helper details. There is intentionally no `aerial setup all` setup shortcut: Codex and Claude Code can need different model IDs, so setup stays client-specific. If Codex or Claude Code was already open, restart it after setup so it rereads the updated client config.
 
+The model and effort menus require both standard input and standard output to be interactive terminals. Redirecting either stream or setting `TERM=dumb` selects non-interactive defaults without waiting for input. Pass `--model` and `--effort` to choose explicitly in scripts.
+
 ## 3. Login To GitHub
 
 ```bash
