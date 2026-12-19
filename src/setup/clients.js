@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parse as parseToml } from "smol-toml";
-import { ensureApiKey, loadConfig, saveConfig } from "../shared/config.js";
+import { ensureApiKey, loadConfig, loadStoredConfig, saveConfig } from "../shared/config.js";
 import { logEvent } from "../shared/log.js";
 import { assertValidCodexEffort, assertValidEffort, normalizeCodexEffort } from "../shared/effort.js";
 import { backupIfExists, backupPathsFor } from "./backups.js";
@@ -106,7 +106,7 @@ export function setupClaude({ model, effort, supportedEfforts, models, apiKeyHel
   const backup = backupIfExists(file);
   const takeover = writeClientTakeover({ target: "claude", file, original, next: `${JSON.stringify(next, null, 2)}\n`, backups: backupPathsFor(file) });
   if (normalizedEffort && config.defaultEffort !== normalizedEffort) {
-    saveConfig({ ...loadConfig({ strict: true }), defaultEffort: normalizedEffort });
+    saveConfig({ ...loadStoredConfig(), defaultEffort: normalizedEffort });
   }
   logEvent("setup_write", { target: "claude", file, backup, model: selectedModel, effort: normalizedEffort });
   return { file, backup, ...takeover, model: selectedModel, clientModel, effort: normalizedEffort, effortResolution, apiKeyHelper };

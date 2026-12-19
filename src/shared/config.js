@@ -39,7 +39,7 @@ export function assertDirectConnection(stored = readConfigFileStatus().value) {
   }
 }
 
-export function loadConfig({ strict = false } = {}) {
+export function loadStoredConfig({ strict = true } = {}) {
   const status = readConfigFileStatus();
   if (strict && !status.ok) {
     throw new Error(`Cannot read ${status.file} as a JSON object. Repair the file or run aerial config reset to replace it with defaults.`);
@@ -47,20 +47,22 @@ export function loadConfig({ strict = false } = {}) {
   const stored = status.value ?? {};
   assertDirectConnection(stored);
   const { upstreamProxyMode, upstreamProxyEndpoint, upstreamProxySource, ...loaded } = stored;
-  const envRetention = process.env.AERIAL_PROMPT_CACHE_RETENTION;
-  const envCacheKey = process.env.AERIAL_PROMPT_CACHE_KEY;
   const defaults = defaultConfig();
-  const promptCacheRetention = envRetention === undefined ? (loaded.promptCacheRetention ?? defaults.promptCacheRetention) : envRetention;
-  const promptCacheKey = envCacheKey === undefined ? (loaded.promptCacheKey ?? defaults.promptCacheKey) : envCacheKey;
-  const defaultEffort = normalizeEffort(loaded.defaultEffort) || DEFAULT_EFFORT;
   return {
     ...defaults,
     ...loaded,
-    defaultEffort,
-    promptCacheRetention,
-    promptCacheKey,
+    defaultEffort: normalizeEffort(loaded.defaultEffort) || DEFAULT_EFFORT,
+    promptCacheRetention: loaded.promptCacheRetention ?? defaults.promptCacheRetention,
+    promptCacheKey: loaded.promptCacheKey ?? defaults.promptCacheKey,
     versions: { ...DEFAULT_VERSIONS, ...(loaded.versions || {}) }
   };
+}
+
+export function loadConfig({ strict = false } = {}) {
+  const config = loadStoredConfig({ strict });
+  config.promptCacheRetention = process.env.AERIAL_PROMPT_CACHE_RETENTION ?? config.promptCacheRetention;
+  config.promptCacheKey = process.env.AERIAL_PROMPT_CACHE_KEY ?? config.promptCacheKey;
+  return config;
 }
 
 export function saveConfig(config) {
@@ -78,7 +80,7 @@ function writeStoredApiKey(apiKey) {
 }
 
 export function ensureApiKey() {
-  const config = loadConfig({ strict: true });
+  const config = loadStoredConfig();
   const envKey = process.env.AERIAL_API_KEY;
   if (envKey) {
     config.apiKeyHash = hashApiKey(envKey);

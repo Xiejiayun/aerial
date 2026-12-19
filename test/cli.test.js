@@ -87,6 +87,36 @@ test("setup codex and setup claude keep separate model choices", () => {
   assert.doesNotMatch(claude.apiKeyHelper, /^aerial key print$/);
 });
 
+test("per-process prompt cache overrides do not replace saved settings on unrelated writes", () => {
+  const home = mkHome("cli-cache-overrides");
+  const env = cliEnv(home, { AERIAL_PROMPT_CACHE_KEY: "temporary", AERIAL_PROMPT_CACHE_RETENTION: "off" });
+  const file = path.join(env.AERIAL_CONFIG_DIR, "config.json");
+  fs.mkdirSync(env.AERIAL_CONFIG_DIR);
+  fs.writeFileSync(file, JSON.stringify({ promptCacheKey: "saved", promptCacheRetention: "24h" }));
+  const run = args => {
+    const result = runCli(args, { env });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  const effective = JSON.parse(run(["config"]));
+  assert.equal(effective.promptCacheKey, "temporary");
+  assert.equal(effective.promptCacheRetention, "off");
+  for (const args of [["config", "set", "port", "18182"], ["key", "generate"],
+    ["setup", "claude", "--configure-only", "--model", "claude-opus-4.7", "--effort", "high"]]) {
+    run(args);
+    const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.equal(saved.promptCacheKey, "saved", args.join(" "));
+    assert.equal(saved.promptCacheRetention, "24h");
+  }
+  run(["config", "set", "promptCacheKey", "new-value"]);
+  const persisted = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.equal(persisted.promptCacheKey, "new-value");
+  assert.equal(persisted.promptCacheRetention, "24h");
+  assert.equal(persisted.port, 18182);
+  assert.equal(persisted.defaultEffort, "high");
+  assert.equal(JSON.parse(run(["config"])).promptCacheKey, "temporary");
+});
+
 test("config set defaultEffort accepts native Claude effort values", () => {
   const { env: baseEnv } = configEnv("cli-effort-config");
   runCli(["key", "generate"], { env: baseEnv });

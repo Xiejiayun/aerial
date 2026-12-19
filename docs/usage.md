@@ -677,6 +677,8 @@ aerial config set promptCacheRetention in_memory
 # per process: export AERIAL_PROMPT_CACHE_RETENTION=in_memory && export AERIAL_PROMPT_CACHE_KEY=my-project
 ```
 
+`aerial config` shows the effective values for the current process. The two cache environment variables override saved values only for that process. Changing another setting, generating a key, or running setup does not save these overrides.
+
 Look for these usage fields to confirm cache behavior:
 
 - Responses/Chat: `usage.input_tokens_details.cached_tokens` or `usage.prompt_tokens_details.cached_tokens`.
