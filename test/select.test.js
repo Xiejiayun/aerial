@@ -2,6 +2,7 @@ import test from "node:test";
 
 process.env.CODEX_HOME = "";
 process.env.CLAUDE_CONFIG_DIR = "";
+process.env.TERM = "xterm";
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
@@ -82,6 +83,28 @@ test("viewportStart clamps to the bottom edge", () => {
 });
 
 // --- selector mechanics (driven through chooseSetupEffort, which uses select internally) ---
+
+for (const mode of ["redirected input", "redirected output", "dumb terminal"]) {
+  test(`setup skips both menus with ${mode}`, async context => {
+    const { inputStream, outputStream, getOutput } = fakeStreams("\n");
+    if (mode === "redirected input") inputStream.isTTY = false;
+    if (mode === "redirected output") outputStream.isTTY = false;
+    if (mode === "dumb terminal") {
+      process.env.TERM = "dumb";
+      context.after(() => { process.env.TERM = "xterm"; });
+    }
+    const rawMode = context.mock.method(inputStream, "setRawMode");
+    const options = { target: "Codex", input: inputStream, output: outputStream };
+    const model = await chooseSetupModel({ ...options, route: "responses", availableModels: [{ id: "gpt-5.4" }] });
+    assert.equal(model.source, "recommended_stable");
+    assert.equal(model.model, "gpt-5.4");
+    const effort = await chooseSetupEffort(options);
+    assert.equal(effort.source, "default_non_tty");
+    assert.equal(effort.effort, "medium");
+    assert.equal(rawMode.mock.callCount(), 0);
+    assert.equal(getOutput(), "");
+  });
+}
 
 test("Enter selects the default-positioned row", async () => {
   const { inputStream, outputStream } = fakeStreams("\n");

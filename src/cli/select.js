@@ -53,6 +53,10 @@ const SHOW_CURSOR = "\x1b[?25h";
 
 const MAX_VISIBLE = 10;
 
+function interactiveTerminal(inputStream, outputStream) {
+  return Boolean(inputStream.isTTY && outputStream.isTTY && process.env.TERM !== "dumb");
+}
+
 // Color is opt-out via NO_COLOR and gated on a real TTY, so piped output and
 // dumb terminals get clean ASCII instead of escape-code soup.
 const COLOR = process.env.NO_COLOR ? false : Boolean(output.isTTY);
@@ -318,7 +322,7 @@ export async function chooseSetupModel({
   const { recommended, source: recommendedSource, ranked } = pickRecommended(raw, target);
   const choices = ranked;
   const promptListed = orderForPrompt(ranked, recommended);
-  const shouldPrompt = prompt === undefined ? Boolean(inputStream.isTTY) : prompt;
+  const shouldPrompt = prompt ?? interactiveTerminal(inputStream, outputStream);
   if (!shouldPrompt) return { model: recommended || choices[0].id, choices, source: recommendedSource, recommended };
 
   const current = currentModelFor(target);
@@ -422,7 +426,7 @@ export async function chooseSetupEffort({
     };
   }
   if (!candidates.length) return { effort: undefined, source: "model_default", reason: "no_verified_persistent_effort", displayed: false };
-  const shouldPrompt = prompt === undefined ? Boolean(inputStream.isTTY) : prompt;
+  const shouldPrompt = prompt ?? interactiveTerminal(inputStream, outputStream);
   const current = shouldPrompt || usesCatalogEfforts ? currentEffortFor(target) : undefined;
   if (!shouldPrompt) {
     const effort = usesCatalogEfforts && candidates.includes(current) ? current : defaultEffortFor(candidates);
