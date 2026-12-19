@@ -35,9 +35,16 @@ function fixture(t, { failures = 1, alwaysFail = false, sleepMilliseconds = 0, m
     // Isolate the repeated child command to avoid launching a thousand native
     // processes. The other cases exercise real native Node exit propagation.
     nodePath = "Invoke-AerialFailureFixture";
-    childCommand = `function Invoke-AerialFailureFixture {
-      $global:aerialFixtureAttempts += 1
-      [IO.File]::WriteAllText(${psQuote(attempts)}, [string]$global:aerialFixtureAttempts)
+    childCommand = `$script:aerialFixtureAttempts = 0
+    $script:aerialFixtureWaits = [System.Collections.Generic.List[string]]::new()
+    $script:aerialFixtureMessages = [System.Collections.Generic.List[string]]::new()
+    function Add-Content {
+      param([string]$LiteralPath, [string]$Value)
+      if ($LiteralPath -ne ${psQuote(stdioLog)}) { throw 'Unexpected retry log path' }
+      $script:aerialFixtureMessages.Add($Value)
+    }
+    function Invoke-AerialFailureFixture {
+      $script:aerialFixtureAttempts += 1
       $global:LASTEXITCODE = 9
     }\r\n`;
   }
@@ -45,16 +52,26 @@ function fixture(t, { failures = 1, alwaysFail = false, sleepMilliseconds = 0, m
     nodePath, cliPath, host: "127.0.0.1", port: 18181,
     stdioLog, aerialLog: path.join(fixtureDir, "aerial.log"), configDir: fixtureDir, maxBytes
   });
-  // Only replace waiting in the fixture. The rendered retry policy and child
-  // invocation run unchanged, and the helper rejects an incorrect interval.
+  // Batch the stress fixture's records. The termination test needs to see
+  // the wait on disk while the native wrapper is still running.
+  const recordSleep = alwaysFail
+    ? "$script:aerialFixtureWaits.Add([string]$Seconds)"
+    : `[IO.File]::AppendAllText(${psQuote(sleeps)}, [string]$Seconds + [Environment]::NewLine)`;
   const sleep = `function Start-Sleep {
     param([int]$Seconds)
     if ($Seconds -ne 60) { throw 'Unexpected retry interval' }
-    [IO.File]::AppendAllText(${psQuote(sleeps)}, [string]$Seconds + [Environment]::NewLine)
+    ${recordSleep}
     ${sleepMilliseconds ? `Microsoft.PowerShell.Utility\\Start-Sleep -Milliseconds ${sleepMilliseconds}` : ""}
   }\r\n`;
+  const body = alwaysFail ? `try {
+    ${wrapper.slice(1)}
+  } finally {
+    [IO.File]::WriteAllText(${psQuote(attempts)}, [string]$script:aerialFixtureAttempts)
+    [IO.File]::WriteAllLines(${psQuote(sleeps)}, $script:aerialFixtureWaits)
+    [IO.File]::WriteAllLines(${psQuote(stdioLog)}, $script:aerialFixtureMessages)
+  }` : wrapper.slice(1);
   const wrapperPath = path.join(fixtureDir, "wrapper.ps1");
-  fs.writeFileSync(wrapperPath, `\uFEFF${childCommand}${sleep}${wrapper.slice(1)}`);
+  fs.writeFileSync(wrapperPath, `\uFEFF${childCommand}${sleep}${body}`);
   const args = ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", wrapperPath];
   return { attempts, sleeps, stdioLog, args };
 }
@@ -112,6 +129,11 @@ test("Windows wrapper stops after 999 retries and returns the final failure", wi
   const waits = fs.readFileSync(f.sleeps, "utf8").trim().split(/\r?\n/);
   assert.equal(waits.length, 999);
   assert.ok(waits.every((value) => value === "60"));
+  const messages = readLog(f.stdioLog).trim().split(/\r?\n/);
+  assert.equal(messages.length, 999);
+  for (const [index, message] of messages.entries()) {
+    assert.equal(message, `aerial: process exited 9; retry ${index + 1}/999 in 60 seconds.`);
+  }
 });
 
 test("terminating the Windows wrapper during its retry wait prevents another process", windowsOnly, async (t) => {
