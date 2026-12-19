@@ -77,6 +77,8 @@ test("blank model values cannot write offline client settings or initialize Aeri
 test("invalid options, extra arguments and missing values fail before dispatch", () => {
   for (const args of [
     ["teardown", "--latest"], ["config", "reset", "extra"], ["config", "oops"],
+    ["setup", "restore", "--latest"], ["setup", "restore", "--latest", "codex", "claude"],
+    ["setup", "restore", "--latest", "all", "--latest"],
     ["service", "uninstall", "--wat"], ["setup", "codex", "--modle", "gpt-test"],
     ["start", "--host"], ["start", "--port", "--json"],
     ["setup", "claude", "--effort"], ["login", "--force", "--force"],

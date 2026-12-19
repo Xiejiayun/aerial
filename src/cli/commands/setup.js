@@ -164,7 +164,7 @@ export async function runSetupCli(subcommand, rest, { environmentOptions, runAgy
     return;
   }
   if (subcommand === "restore") {
-    const which = rest[0];
+    const which = rest.find(arg => arg !== "--latest");
     if (!which) throw new Error("Usage: aerial setup restore <codex|claude|agy|grok|all> --latest");
     if (!rest.includes("--latest")) throw new Error("aerial setup restore: only --latest is supported in this release");
     if (which === "all") {
