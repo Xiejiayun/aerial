@@ -4,6 +4,7 @@ import { codexAuthCommand } from "../setup/auth-helper.js";
 import { localBaseUrl } from "../shared/urls.js";
 import { readJsonSafely } from "../shared/utils.js";
 import { errorDetail, requestFailure } from "./errors.js";
+import { isConversationResponse } from "./helpers.js";
 
 export async function verifySetupReadiness({ route, model, effort, fetchImpl = globalThis.fetch, run = spawnSync, platform = process.platform } = {}) {
   const config = loadConfig();
@@ -47,7 +48,7 @@ export async function verifySetupReadiness({ route, model, effort, fetchImpl = g
   }
   const valid = gemini
     ? Array.isArray(body?.candidates) && body.candidates.some(candidate => candidate.content?.role === "model" && candidate.content?.parts?.some(part => typeof part.text === "string" && part.text.trim()) && candidate.finishReason === "STOP")
-    : messages ? body?.type === "message" && Array.isArray(body?.content) : body?.object === "response" && Array.isArray(body?.output);
+    : isConversationResponse(route, body);
   if (!valid) {
     throw new Error("Setup route verification received an invalid API response. Run aerial service install and aerial service restart, then retry. Client configuration was not changed.");
   }

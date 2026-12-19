@@ -548,7 +548,9 @@ For a low-cost end-to-end check:
 aerial probe --live
 ```
 
-`--live` sends one small request through the first available model for each conversation route (`responses`, `messages`, and `chat`). Image routes are catalog-only, including with `--live`; `notChecked` includes `image-inference`. No probe generates or edits images automatically. Use `--json` when you want machine-readable output for CI or debugging.
+`--live` sends one small request through the first available model for each conversation route (`responses`, `messages`, and `chat`). A route must return a successful HTTP status and a matching API response. Error envelopes, failed or cancelled responses and malformed bodies count as failures even with HTTP 200. Aerial checks the remaining routes and exits with status `1` if any check failed or none could run.
+
+Image routes are catalog-only, including with `--live`; `notChecked` includes `image-inference`. No probe generates or edits images automatically. Use `--json` when you want machine-readable output for CI or debugging.
 
 For streaming `/v1/responses` requests, Aerial defaults to HTTP upstream Responses. Set `AERIAL_RESPONSES_WEBSOCKET=on` to opt into Copilot's upstream `ws:/responses` transport for streaming Responses calls; Aerial then converts upstream WebSocket events back to SSE for the local client. Direct client WebSocket upgrades to Aerial are still not exposed and return `501 Not Implemented`; clients should keep using HTTP `POST /v1/responses`.
 
