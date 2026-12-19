@@ -4,8 +4,7 @@ export async function runLoginCli(args) {
   const force = args.includes("--force");
   const source = gitHubTokenSource();
   if (force && source === "env") {
-    console.error("AERIAL_GITHUB_TOKEN is set; unset it before running `aerial login --force`, otherwise the env value will continue to shadow any new file token.");
-    process.exit(1);
+    throw new Error("AERIAL_GITHUB_TOKEN is set; unset it before running `aerial login --force`, otherwise the env value will continue to shadow any new file token.");
   }
   if (!force && source === "env") {
     console.log("GitHub login is provided by AERIAL_GITHUB_TOKEN (not verified). To use a different account, unset it or run with a different environment.");
