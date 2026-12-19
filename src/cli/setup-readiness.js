@@ -1,9 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { ensureApiKey, loadConfig } from "../shared/config.js";
 import { codexAuthCommand } from "../setup/auth-helper.js";
+import { isUnsupportedPlatform } from "../service/platform.js";
 import { localBaseUrl } from "../shared/urls.js";
 import { readJsonSafely } from "../shared/utils.js";
-import { errorDetail, requestFailure } from "./errors.js";
+import { errorDetail, proxyRestartHint, requestFailure } from "./errors.js";
 import { isConversationResponse } from "./helpers.js";
 
 export async function verifySetupReadiness({ route, model, effort, fetchImpl = globalThis.fetch, run = spawnSync, platform = process.platform } = {}) {
@@ -15,7 +16,7 @@ export async function verifySetupReadiness({ route, model, effort, fetchImpl = g
     health = await readJsonSafely(response);
     if (!response.ok || health?.service !== "aerial" || health?.ok !== true) throw new Error("The configured port is not serving a healthy Aerial proxy.");
   } catch (error) {
-    const start = ["win32", "darwin"].includes(platform) ? "aerial service install" : "aerial start in another terminal";
+    const start = isUnsupportedPlatform(platform) ? "aerial start in another terminal" : "aerial service install";
     throw new Error(`Aerial is not ready at ${base}: ${errorDetail(error)}\nRun ${start}, then rerun setup. Client configuration was not changed. Use --configure-only with --model only for deliberate offline configuration.`);
   }
   ensureApiKey();
@@ -44,13 +45,13 @@ export async function verifySetupReadiness({ route, model, effort, fetchImpl = g
   }
   if (!response.ok || body?.error || body?.status === "failed") {
     const localAuth = response.status === 401 && /Aerial API key/i.test(errorDetail(body));
-    throw requestFailure("Setup route verification failed; client configuration was not changed", response.status, body, { localAuth });
+    throw requestFailure("Setup route verification failed; client configuration was not changed", response.status, body, { localAuth, platform });
   }
   const valid = gemini
     ? Array.isArray(body?.candidates) && body.candidates.some(candidate => candidate.content?.role === "model" && candidate.content?.parts?.some(part => typeof part.text === "string" && part.text.trim()) && candidate.finishReason === "STOP")
     : isConversationResponse(route, body);
   if (!valid) {
-    throw new Error("Setup route verification received an invalid API response. Run aerial service install and aerial service restart, then retry. Client configuration was not changed.");
+    throw new Error(`Setup route verification received an invalid API response. ${proxyRestartHint(platform, { reinstall: true })} Client configuration was not changed.`);
   }
   return { verified: true, localProxy: true, authHelper: true, upstreamRoute: route, model };
 }

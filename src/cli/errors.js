@@ -1,3 +1,5 @@
+import { isUnsupportedPlatform } from "../service/platform.js";
+
 export function errorDetail(value) {
   if (typeof value === "string") return value;
   if (typeof value?.message === "string") return value.message;
@@ -6,10 +8,17 @@ export function errorDetail(value) {
   return value ? JSON.stringify(value).slice(0, 500) : "No error detail returned.";
 }
 
-export function requestFailure(context, status, payload, { localAuth = false } = {}) {
+export function proxyRestartHint(platform, { reinstall = false } = {}) {
+  const foreground = "stop the foreground proxy and run aerial start in another terminal";
+  if (isUnsupportedPlatform(platform)) return `Please ${foreground}, then retry.`;
+  const commands = reinstall ? "aerial service install and aerial service restart" : "aerial service restart";
+  return `Run ${commands} for the background service, or ${foreground}. Then retry.`;
+}
+
+export function requestFailure(context, status, payload, { localAuth = false, platform } = {}) {
   const detail = errorDetail(payload);
   let hint;
-  if (status === 401 && localAuth) hint = "The running proxy rejected the local key. Run aerial service restart (or restart aerial start), then retry.";
+  if (status === 401 && localAuth) hint = `The running proxy rejected the local key. ${proxyRestartHint(platform)}`;
   else if (status === 401) hint = "Run aerial login --force to renew the GitHub login.";
   else if (status === 403) hint = "Check your Copilot subscription and organization/model access permissions.";
   else if (status === 429) hint = "The upstream rate limit was reached. Wait for its retry interval, then retry.";

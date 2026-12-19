@@ -78,6 +78,29 @@ test("unreachable local service fails before the helper runs and gives platform-
   assert.equal(helperCalled, false);
 });
 
+for (const status of [200, 401]) {
+  test(`setup gives platform-specific recovery after a healthy proxy returns an unusable ${status} reply`, async () => {
+    const fetchImpl = async url => String(url).endsWith("/health")
+      ? Response.json({ service: "aerial", ok: true })
+      : Response.json(status === 401 ? { error: "Invalid or missing Aerial API key" } : {}, { status });
+    const options = { route: "responses", model: "gpt-test", fetchImpl, run: () => ({ status: 0, stdout: "local-key" }) };
+    for (const platform of ["linux", "win32", "darwin"]) {
+      await assert.rejects(verifySetupReadiness({ ...options, platform }), error => {
+        assert.match(error.message, status === 401 ? /rejected the local key/ : /invalid API response/);
+        assert.match(error.message, /client configuration was not changed/i);
+        if (platform === "linux") {
+          assert.match(error.message, /aerial start/);
+          assert.doesNotMatch(error.message, /aerial service|aerial login/);
+        } else {
+          assert.match(error.message, /aerial service restart/);
+          if (status === 200) assert.match(error.message, /aerial service install/);
+        }
+        return true;
+      });
+    }
+  });
+}
+
 test("setup rejects an explicit model without the target route before writing the client file", async () => {
   globalThis.fetch = async (url) => String(url).includes("copilot_internal") ? Response.json({ token: "route-token" }) : Response.json({ data: models });
   try {
