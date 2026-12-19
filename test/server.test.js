@@ -195,6 +195,29 @@ test("protected routes reject missing auth before reading the request body", asy
   }
 });
 
+test("conversation routes reject invalid JSON objects locally before contacting Copilot", async context => {
+  ensureApiKey();
+  const server = createServer();
+  const port = await listenOnRandomPort(server);
+  const localFetch = globalThis.fetch;
+  const upstream = context.mock.method(globalThis, "fetch", async () => assert.fail("unexpected upstream call"));
+  try {
+    for (const route of ["responses", "messages", "chat/completions"]) {
+      for (const body of ['{"input":', "", "null", "[]", '"text"']) {
+        const response = await localFetch(`http://127.0.0.1:${port}/v1/${route}`, {
+          method: "POST", headers: { "x-api-key": "aerial_test_key", "content-type": "application/json" }, body
+        });
+        assert.equal(response.status, 400, `${route}: ${body}`);
+        assert.deepEqual((await response.json()).error, { type: "invalid_request_error", message: "Expected a JSON object." });
+      }
+    }
+    assert.equal(upstream.mock.callCount(), 0);
+  } finally {
+    server.close();
+    await once(server, "close");
+  }
+});
+
 test("protected routes reject oversized authenticated bodies", async () => {
   ensureApiKey();
   const server = createServer();
