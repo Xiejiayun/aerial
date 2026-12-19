@@ -82,6 +82,8 @@ aerial service install
 
 Default URL: `http://127.0.0.1:18181`. `aerial service install` is the daily-use path on macOS and Windows because it installs and starts the local background service. On Linux, or when you prefer foreground mode, run `aerial start` in another terminal and keep it open.
 
+If `aerial start` reports `EADDRINUSE`, check whether Aerial is already running before starting another instance. To use a different port for this run only, pass `aerial start --port <free-port>`. This does not update saved client URLs.
+
 On Windows, Aerial registers a Task Scheduler task for your current user with limited privileges. A normal terminal is sufficient unless your local policy restricts task creation.
 
 ## 5. Configure Codex CLI
