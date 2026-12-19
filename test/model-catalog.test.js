@@ -104,6 +104,19 @@ test("fetchModelsCatalog uses separate cache entries per token fingerprint", asy
   assert.equal(calls, 2, "different fingerprints must not share cache entry");
 });
 
+test("token rotation evicts the least recently used catalog without extending freshness", async () => {
+  const load = (tokenFingerprint, now, models) => fetchModelsCatalog({ tokenFingerprint, now, fetchImpl: async () => models });
+  for (let index = 0; index < 8; index++) {
+    await load(`token-${index}`, 1000, [makeModel(`model-${index}`)]);
+  }
+  assert.equal((await load("token-0", 2000))[0].id, "model-0");
+  await load("token-8", 3000, [makeModel("model-8")]);
+  assert.equal(await load("token-1", 4000), undefined);
+  assert.equal((await load("token-2", 4000))[0].id, "model-2");
+  assert.equal((await load("token-0", 31001, [makeModel("refreshed")]))[0].id, "refreshed");
+  assert.equal((await load("token-8", 33001))[0].id, "model-8");
+});
+
 test("fetchModelsCatalog does not cache failure (undefined)", async () => {
   let calls = 0;
   let returnValue;

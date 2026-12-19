@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { logEvent } from "../shared/log.js";
 
 const TTL_MS = 30000;
+const MAX_CATALOGS = 8;
 const cache = new Map();
 
 export function tokenFingerprintOf(token) {
@@ -14,6 +15,10 @@ export async function fetchModelsCatalog({ fetchImpl, tokenFingerprint, now = Da
   if (typeof fetchImpl !== "function") return undefined;
   const key = tokenFingerprint || "anonymous";
   const cached = cache.get(key);
+  if (cached && cache.size > 1) {
+    cache.delete(key);
+    cache.set(key, cached);
+  }
   if (cached && cached.expiresAt > now) return cached.models;
   let models;
   try {
@@ -29,6 +34,7 @@ export async function fetchModelsCatalog({ fetchImpl, tokenFingerprint, now = Da
     return cached?.models;
   }
   cache.set(key, { models, expiresAt: now + TTL_MS });
+  if (cache.size > MAX_CATALOGS) cache.delete(cache.keys().next().value);
   return models;
 }
 
