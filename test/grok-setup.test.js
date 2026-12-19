@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { once } from "node:events";
-import { parse as parseToml } from "smol-toml";
+import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import { cliEnv, mkHome } from "./helpers.js";
 import { runSetupCli } from "../src/cli/commands/setup.js";
 import { grokStatus } from "../src/setup/grok.js";
@@ -20,15 +20,20 @@ function isolate() {
 }
 const offline = (model, effort) => runSetupCli("grok", ["--configure-only", "--model", model, "--effort", effort]);
 
-test("Grok setup selects only a Copilot Grok Responses model and verifies it before writing", async context => {
-  const file = isolate();
-  const original = "[models]\n# keep this comment\ntemperature = 0.3\n";
-  fs.writeFileSync(file, original);
+async function startGrokProxy(context) {
   const server = createServer();
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   context.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
   saveConfig({ ...loadConfig(), port: server.address().port });
+  return server;
+}
+
+test("Grok setup selects only a Copilot Grok Responses model and verifies it before writing", async context => {
+  const file = isolate();
+  const original = "[models]\n# keep this comment\ntemperature = 0.3\n";
+  fs.writeFileSync(file, original);
+  const server = await startGrokProxy(context);
   const originalFetch = globalThis.fetch;
   const requests = [], output = [];
   let denied = true;
@@ -65,6 +70,38 @@ test("Grok setup selects only a Copilot Grok Responses model and verifies it bef
   for (const secret of [process.env.AERIAL_API_KEY, process.env.AERIAL_GITHUB_TOKEN]) assert.ok(!(saved + output.join(" ") + JSON.stringify(setupStatus())).includes(secret));
   await runSetupCli("restore", ["grok", "--latest"]);
   assert.equal(fs.readFileSync(file, "utf8"), original);
+});
+
+test("switching to a Grok model without advertised effort clears only the managed effort settings", async context => {
+  const file = isolate();
+  await startGrokProxy(context);
+  await offline("grok-4.7", "high");
+  const previous = parseToml(fs.readFileSync(file, "utf8"));
+  previous.model["aerial-grok"].temperature = 0.4;
+  const edited = stringifyToml(previous);
+  fs.writeFileSync(file, edited);
+
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  context.mock.method(globalThis, "fetch", async (url, init) => {
+    if (String(url).startsWith("http://127.0.0.1:")) return originalFetch(url, init);
+    if (String(url).includes("copilot_internal")) return Response.json({ token: "grok-fixture-upstream" });
+    if (String(url).endsWith("/models")) return Response.json({ data: [{ id: "grok-basic", supported_endpoints: ["/responses"] }] });
+    assert.ok(String(url).endsWith("/responses"));
+    requests.push(JSON.parse(Buffer.from(init.body).toString()));
+    return Response.json({ object: "response", output: [] });
+  });
+  await runSetupCli("grok", ["--model", "grok-basic"]);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].reasoning, undefined);
+  const entry = parseToml(fs.readFileSync(file, "utf8")).model["aerial-grok"];
+  assert.equal(entry.model, "grok-basic");
+  assert.equal(entry.reasoning_effort, undefined);
+  assert.equal(entry.supports_reasoning_effort, undefined);
+  assert.equal(entry.temperature, 0.4);
+  assert.equal(grokStatus().effort, undefined);
+  assert.ok(restoreClient("grok").restored);
+  assert.equal(fs.readFileSync(file, "utf8"), edited);
 });
 
 test("Grok restore and teardown retain the baseline and edits across repeated setup", async () => {

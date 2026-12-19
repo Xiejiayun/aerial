@@ -41,8 +41,24 @@ export function setupGrok({ model, effort } = {}) {
   if (!isGrokModel(model)) throw new Error("Grok CLI setup requires a Grok model ID (grok-*).");
   const { file, original, doc, baseUrl } = checkGrokSetup();
   const { command, args } = codexAuthCommand();
+  const entry = {
+    ...doc.model?.[profile],
+    model,
+    name: "Grok via Aerial",
+    base_url: baseUrl,
+    api_backend: "responses",
+    auth_provider: profile,
+    supports_backend_search: false
+  };
+  if (effort) {
+    entry.supports_reasoning_effort = true;
+    entry.reasoning_effort = effort;
+  } else {
+    delete entry.supports_reasoning_effort;
+    delete entry.reasoning_effort;
+  }
   let next = setTomlValue(original || "", ["models", "default"], profile);
-  next = setTomlValue(next, ["model", profile], { ...doc.model?.[profile], model, name: "Grok via Aerial", base_url: baseUrl, api_backend: "responses", auth_provider: profile, supports_backend_search: false, ...(effort ? { supports_reasoning_effort: true, reasoning_effort: effort } : {}) });
+  next = setTomlValue(next, ["model", profile], entry);
   next = setTomlValue(next, ["auth_provider", profile], { ...doc.auth_provider?.[profile], command, args, timeout_secs: 5 });
   ensureApiKey();
   fs.mkdirSync(path.dirname(file), { recursive: true });
