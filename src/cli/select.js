@@ -14,7 +14,7 @@ import {
   DEFAULT_EFFORT,
   EFFORT_VALUES,
   assertValidCodexEffort,
-  assertValidAgyEffort,
+  assertValidCatalogEffort,
   assertValidEffort,
   normalizeCodexEffort,
   normalizeAgyEffort,
@@ -304,8 +304,18 @@ export function normalizeCodexEffortCandidates(values) {
   return CODEX_EFFORT_VALUES.filter((effort) => normalized.has(effort));
 }
 
+function isCatalogEffortTarget(target) {
+  return target === "Antigravity CLI" || target === "Grok CLI";
+}
+
+export function assertValidSetupEffort(target, raw) {
+  if (target === "Codex") return assertValidCodexEffort(raw);
+  if (isCatalogEffortTarget(target)) return assertValidCatalogEffort(raw, target);
+  return assertValidEffort(raw);
+}
+
 function effortUsage(target, candidates, restricted) {
-  if (!restricted) return target === "Codex" ? CODEX_EFFORT_USAGE : ["Antigravity CLI", "Grok CLI"].includes(target) ? AGY_EFFORT_USAGE : CLAUDE_EFFORT_USAGE;
+  if (!restricted) return target === "Codex" ? CODEX_EFFORT_USAGE : isCatalogEffortTarget(target) ? AGY_EFFORT_USAGE : CLAUDE_EFFORT_USAGE;
   return `<${candidates.join("|")}>`;
 }
 
@@ -395,7 +405,7 @@ export async function chooseSetupEffort({
   output: outputStream = output
 } = {}) {
   const isCodex = target === "Codex";
-  const usesCatalogEfforts = ["Antigravity CLI", "Grok CLI"].includes(target);
+  const usesCatalogEfforts = isCatalogEffortTarget(target);
   const catalogEfforts = Array.isArray(supportedEfforts) ? supportedEfforts.map(normalizeAgyEffort) : [];
   const restrictedEfforts = isCodex
     ? normalizeCodexEffortCandidates(supportedEfforts)
@@ -406,13 +416,13 @@ export async function chooseSetupEffort({
   const candidates = restricted ? restrictedEfforts : globalEfforts;
   if (target === "Antigravity CLI" && !candidates.length) throw new Error(`No compatible Antigravity CLI reasoning effort is advertised for ${model || "this model"}.`);
   if (explicitEffort !== undefined) {
+    const requested = assertValidSetupEffort(target, explicitEffort);
     if (usesCatalogEfforts) {
-      const requested = target === "Grok CLI" ? assertValidEffort(explicitEffort) : assertValidAgyEffort(explicitEffort);
+      if (!candidates.length) throw new Error(`${model || "This model"} advertises no compatible reasoning effort. Omit --effort to use the ${target} default.`);
       if (!candidates.includes(requested)) throw new Error(`${model || "This model"} does not support --effort ${requested}. Choose: ${candidates.join(", ")}.`);
       return { effort: requested, source: "explicit", displayed: false, supportedEfforts: restricted ? candidates : undefined };
     }
     if (isCodex) {
-      const requested = assertValidCodexEffort(explicitEffort);
       const resolved = resolveCodexEffort(requested, supportedEfforts);
       return {
         effort: resolved.resolvedEffort,
@@ -423,7 +433,6 @@ export async function chooseSetupEffort({
         supportedEfforts: restricted ? candidates : undefined
       };
     }
-    const requested = assertValidEffort(explicitEffort);
     const resolved = resolveClaudeSetupEffort(requested, model, supportedEfforts);
     return {
       effort: resolved.resolvedEffort,

@@ -149,7 +149,7 @@ aerial setup grok
 grok
 ```
 
-Setup filters your Copilot catalog to Grok models with a Responses route and prefers `grok-4.7` when offered. Pass `--model <id>` or `--effort high` to skip the corresponding prompt. If the catalog advertises no compatible effort, omit `--effort`: setup removes the previous model's effort settings and uses the Grok client default. Normal setup makes one brief authenticated inference request before writing the file. `aerial setup grok --model grok-4.7 --configure-only` deliberately skips discovery and inference; it does not prove access.
+Setup filters your Copilot catalog to Grok models with a Responses route and prefers `grok-4.7` when offered. Pass `--model <id>` or `--effort <low|medium|high|xhigh>` to skip the corresponding prompt. Normal setup accepts only levels advertised by the selected model. If the catalog advertises no compatible effort, omit `--effort`: setup removes the previous model's effort settings and uses the Grok client default. Normal setup makes one brief authenticated inference request before writing the file. `aerial setup grok --model grok-4.7 --configure-only` deliberately skips discovery and inference; it does not prove access.
 
 Aerial makes `aerial-grok` the default model in the Grok user configuration (`$GROK_HOME/config.toml`, otherwise `~/.grok/config.toml`). Its local Responses endpoint uses a per-model command to read the Aerial key; neither a GitHub token nor a key is embedded in the file. No xAI login, `XAI_API_KEY` change, or shell restart is needed. Start a **new Grok session**. Managed client policies can restrict model selection. Copilot Chat's web-search settings do not grant this route a hosted web-search tool.
 

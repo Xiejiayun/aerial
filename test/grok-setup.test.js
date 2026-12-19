@@ -29,6 +29,17 @@ async function startGrokProxy(context) {
   return server;
 }
 
+test("invalid Grok effort lists only Grok levels before discovery or writes", async context => {
+  const file = isolate();
+  const fetchMock = context.mock.method(globalThis, "fetch", async () => { throw new Error("unexpected discovery"); });
+  for (const effort of ["unknown", "max", "ultracode"]) {
+    await assert.rejects(runSetupCli("grok", ["--effort", effort]), /Invalid --effort .* for Grok CLI\. Allowed: low, medium, high, xhigh\.$/);
+  }
+  assert.equal(fetchMock.mock.callCount(), 0);
+  assert.equal(fs.existsSync(file), false);
+  assert.equal(fs.existsSync(process.env.AERIAL_CONFIG_DIR), false);
+});
+
 test("Grok setup selects only a Copilot Grok Responses model and verifies it before writing", async context => {
   const file = isolate();
   const original = "[models]\n# keep this comment\ntemperature = 0.3\n";
@@ -91,6 +102,9 @@ test("switching to a Grok model without advertised effort clears only the manage
     requests.push(JSON.parse(Buffer.from(init.body).toString()));
     return Response.json({ object: "response", output: [] });
   });
+  await assert.rejects(runSetupCli("grok", ["--model", "grok-basic", "--effort", "high"]), /grok-basic.*Omit --effort/);
+  assert.equal(requests.length, 0);
+  assert.equal(fs.readFileSync(file, "utf8"), edited);
   await runSetupCli("grok", ["--model", "grok-basic"]);
   assert.equal(requests.length, 1);
   assert.equal(requests[0].reasoning, undefined);
