@@ -536,6 +536,8 @@ aerial probe
 
 This prints the current model matrix returned by Copilot plus Aerial's route annotations. It is the fastest way to see which models currently expose `responses`, `messages`, `chat`, `image_generation`, or `image_edit` routes. Image models count toward `summary.imageGenerations` and `summary.imageEdits` in JSON reports.
 
+For internal routing decisions, the gateway caches model capabilities for 30 seconds per upstream token fingerprint. It keeps at most eight recently used catalogs in memory. If a refresh fails, Aerial can reuse a retained catalog for the same fingerprint and retries on the next lookup. This cache does not serve `/v1/models` or `aerial probe`.
+
 For a low-cost end-to-end check:
 
 ```bash
