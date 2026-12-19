@@ -131,14 +131,26 @@ async function main() {
   process.exitCode = 1;
 }
 
+function flushOutput(stream) {
+  if (!stream.writable || !stream.writableLength) return;
+  return new Promise(resolve => {
+    stream.write("", error => {
+      if (error) process.exitCode ||= 1;
+      resolve();
+    });
+  });
+}
+
 main()
-  .then(() => {
+  .catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  })
+  .then(async () => {
     // One-shot commands may leave keep-alive sockets or stdin open, which keeps the event loop alive and hangs the CLI
     // after the work is done. `start` is the only long-running command, so for
     // everything else exit explicitly once main() resolves.
-    if (!longRunning) process.exit(process.exitCode ?? 0);
-  })
-  .catch((error) => {
-    console.error(error.message);
-    process.exit(1);
+    if (longRunning) return;
+    await Promise.all([flushOutput(process.stdout), flushOutput(process.stderr)]);
+    process.exit(process.exitCode ?? 0);
   });
