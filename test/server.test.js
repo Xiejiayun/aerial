@@ -268,6 +268,32 @@ test("GET /v1/models without GitHub login returns 401 login_required (no Aerial 
   }
 });
 
+test("GET /v1/models reports invalid HTTP 200 catalogs as JSON while preserving request IDs", async () => {
+  process.env.AERIAL_GITHUB_TOKEN = "github-test-token";
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    if (String(url).includes("copilot_internal")) return Response.json({ token: "test-token" });
+    assert.ok(String(url).endsWith("/models"));
+    return new Response("<html>not a catalog</html>", { headers: { "content-type": "text/html", "x-request-id": "models-request" } });
+  };
+  const server = createServer();
+  const port = await listenOnRandomPort(server);
+  try {
+    const response = await originalFetch(`http://127.0.0.1:${port}/v1/models`);
+    assert.equal(response.status, 502);
+    assert.match(response.headers.get("content-type"), /application\/json/);
+    assert.equal(response.headers.get("x-request-id"), "models-request");
+    const body = await response.json();
+    assert.match(body.error.message, /invalid model catalog/);
+    assert.doesNotMatch(JSON.stringify(body), /<html>/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.AERIAL_GITHUB_TOKEN;
+    server.close();
+    await once(server, "close");
+  }
+});
+
 test("GET /v1/models with GitHub token but upstream 401 returns upstream_auth_failed", async () => {
   process.env.AERIAL_GITHUB_TOKEN = "github-test-token";
   const originalFetch = globalThis.fetch;
