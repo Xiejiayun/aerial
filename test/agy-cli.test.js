@@ -141,12 +141,22 @@ test("agy configure-only persists an explicit xhigh choice", async () => {
   assert.equal(agyStatus({ environmentOptions: store.options }).effort, "xhigh");
 });
 
-test("Gemini readiness refuses malformed and blocked responses", async () => {
-  for (const body of [{ candidates: [] }, { candidates: [{ content: { role: "model", parts: [] }, finishReason: "SAFETY" }] }, {}]) {
+const geminiReply = parts => ({ content: { role: "model", parts }, finishReason: "STOP" });
+for (const [reason, body] of Object.entries({
+  missing: {},
+  empty: { candidates: [] },
+  blocked: { candidates: [{ content: { role: "model", parts: [] }, finishReason: "SAFETY" }] },
+  nullCandidate: { candidates: [null] },
+  invalidParts: { candidates: [geminiReply({})] },
+  nullPart: { candidates: [geminiReply([null])] },
+  blank: { candidates: [geminiReply([{ text: "  " }])] },
+  cancelled: { status: "cancelled", candidates: [geminiReply([{ text: "OK" }])] }
+})) {
+  test(`Gemini readiness reports an invalid API response for ${reason} replies`, async () => {
     const fetchImpl = async url => String(url).endsWith("/health") ? Response.json({ service: "aerial", ok: true }) : Response.json(body);
-    await assert.rejects(() => verifySetupReadiness({ route: "gemini", model: "gemini-4-neon", fetchImpl, run: () => ({ status: 0, stdout: "local-key" }) }), /invalid API response/);
-  }
-});
+    await assert.rejects(() => verifySetupReadiness({ route: "gemini", model: "gemini-4-neon", fetchImpl, run: () => ({ status: 0, stdout: "local-key" }) }), /invalid API response.*Client configuration was not changed/);
+  });
+}
 
 test("agy setup does not touch Copilot or settings if native listing fails or yields no presets", async () => {
   const file = agySettingsFile();

@@ -47,10 +47,7 @@ export async function verifySetupReadiness({ route, model, effort, fetchImpl = g
     const localAuth = response.status === 401 && /Aerial API key/i.test(errorDetail(body));
     throw requestFailure("Setup route verification failed; client configuration was not changed", response.status, body, { localAuth, platform });
   }
-  const valid = gemini
-    ? Array.isArray(body?.candidates) && body.candidates.some(candidate => candidate.content?.role === "model" && candidate.content?.parts?.some(part => typeof part.text === "string" && part.text.trim()) && candidate.finishReason === "STOP")
-    : isConversationResponse(route, body);
-  if (!valid) {
+  if (!isConversationResponse(route, body)) {
     throw new Error(`Setup route verification received an invalid API response. ${proxyRestartHint(platform, { reinstall: true })} Client configuration was not changed.`);
   }
   return { verified: true, localProxy: true, authHelper: true, upstreamRoute: route, model };

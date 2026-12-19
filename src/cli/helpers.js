@@ -54,6 +54,13 @@ export function isConversationResponse(route, body) {
   if (route === "responses") return body?.object === "response" && Array.isArray(body.output);
   if (route === "messages") return body?.type === "message" && Array.isArray(body.content);
   if (route === "chat") return Array.isArray(body?.choices) && body.choices.some(choice => choice?.message?.role === "assistant");
+  if (route === "gemini") {
+    return Array.isArray(body?.candidates) && body.candidates.some(candidate => {
+      const content = candidate?.content;
+      return candidate?.finishReason === "STOP" && content?.role === "model" && Array.isArray(content.parts)
+        && content.parts.some(part => typeof part?.text === "string" && part.text.trim());
+    });
+  }
   return false;
 }
 
