@@ -22,8 +22,8 @@ import {
   wrapperLogConfig
 } from "./wrapper-render.js";
 
-export function isUnsupportedPlatform() {
-  return process.platform !== "darwin" && process.platform !== "win32";
+export function isUnsupportedPlatform(platform = process.platform) {
+  return platform !== "darwin" && platform !== "win32";
 }
 
 export function unsupportedError(action) {

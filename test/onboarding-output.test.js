@@ -27,5 +27,5 @@ test("model failures distinguish authentication, access, network and missing rou
   assert.match(requestFailure("Models", 401, {}).message, /login --force/);
   assert.match(requestFailure("Models", undefined, new Error("fetch failed")).message, /network connection/);
   assert.match(requestFailure("Inference", 404, {}).message, /required route/);
-  assert.match(requestFailure("Inference", 401, {}, { localAuth: true }).message, /local key.*service restart/);
+  assert.match(requestFailure("Inference", 401, {}, { localAuth: true, platform: "darwin" }).message, /local key.*service restart/);
 });
