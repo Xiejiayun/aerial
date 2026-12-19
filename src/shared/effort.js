@@ -29,10 +29,14 @@ export function normalizeAgyEffort(value) {
   return AGY_EFFORT_VALUES.includes(normalized) ? normalized : undefined;
 }
 
-export function assertValidAgyEffort(raw) {
+export function assertValidCatalogEffort(raw, target) {
   const normalized = normalizeAgyEffort(raw);
-  if (!normalized) throw new Error(`Invalid --effort ${JSON.stringify(raw)} for Antigravity CLI. Allowed: ${AGY_EFFORT_VALUES.join(", ")}.`);
+  if (!normalized) throw new Error(`Invalid --effort ${JSON.stringify(raw)} for ${target}. Allowed: ${AGY_EFFORT_VALUES.join(", ")}.`);
   return normalized;
+}
+
+export function assertValidAgyEffort(raw) {
+  return assertValidCatalogEffort(raw, "Antigravity CLI");
 }
 
 export function assertValidEffort(raw) {

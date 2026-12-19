@@ -219,6 +219,14 @@ test("agy effort selection rejects unsupported explicit levels instead of silent
   assert.equal((await chooseSetupEffort({ target: "Antigravity CLI", explicitEffort: "XHIGH", prompt: false })).effort, "xhigh");
 });
 
+test("Grok effort selection gives actionable choices for restricted and unknown catalogs", async () => {
+  const options = { target: "Grok CLI", model: "grok-test", prompt: false };
+  await assert.rejects(chooseSetupEffort({ ...options, explicitEffort: "max" }), /for Grok CLI\. Allowed: low, medium, high, xhigh\.$/);
+  await assert.rejects(chooseSetupEffort({ ...options, explicitEffort: "high", supportedEfforts: ["low", "max"] }), /Choose: low\.$/);
+  await assert.rejects(chooseSetupEffort({ ...options, explicitEffort: "high", supportedEfforts: [] }), /Omit --effort/);
+  assert.equal((await chooseSetupEffort({ ...options, explicitEffort: "XHIGH" })).effort, "xhigh");
+});
+
 test("agy effort selection starts from and preserves the actual saved preset", async () => {
   const file = path.join(fakeHome, ".gemini", "antigravity-cli", "settings.json");
   fs.mkdirSync(path.dirname(file), { recursive: true });

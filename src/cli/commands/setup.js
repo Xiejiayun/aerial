@@ -3,9 +3,7 @@ import { loadConfig } from "../../shared/config.js";
 import { configPath } from "../../shared/paths.js";
 import { restoreAllClients, restoreClient, setupClaude, setupCodex, setupAgy, setupStatus } from "../../setup/index.js";
 import {
-  assertValidAgyEffort,
-  assertValidCodexEffort,
-  assertValidEffort,
+  assertValidSetupEffort,
   chooseSetupEffort,
   chooseSetupModel,
   discoverModelsForRoute,
@@ -28,11 +26,7 @@ async function selectSetupOptions(target, route, args, runAgyModels) {
   if (target === "Grok CLI" && explicitModel && !isGrokModel(explicitModel)) throw new Error("Grok CLI setup requires a Grok model ID (grok-*).");
   if (configureOnly && !explicitModel) throw new Error("--configure-only requires --model <id>; offline setup cannot discover available models.");
   const explicitEffort = requiredArgValue(args, "--effort");
-  if (explicitEffort !== undefined) {
-    if (target === "Codex") assertValidCodexEffort(explicitEffort);
-    else if (target === "Antigravity CLI") assertValidAgyEffort(explicitEffort);
-    else assertValidEffort(explicitEffort);
-  }
+  if (explicitEffort !== undefined) assertValidSetupEffort(target, explicitEffort);
   let presets, availableModels;
   if (target === "Antigravity CLI") {
     presets = readAgyPresets(runAgyModels);
