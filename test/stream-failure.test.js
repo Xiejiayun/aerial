@@ -4,9 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { once } from "node:events";
+import { setImmediate } from "node:timers/promises";
 import { wrapResponseWithCacheObserver } from "../src/proxy/cache-telemetry.js";
 
-async function observe(source, { chunks = [Buffer.from(source)], context = {} } = {}) {
+async function observe(source, { chunks = [Buffer.from(source)], context = {}, contentType = "text/event-stream" } = {}) {
   const logs = [];
   const originalError = console.error;
   console.error = (line) => logs.push(JSON.parse(line));
@@ -16,7 +17,7 @@ async function observe(source, { chunks = [Buffer.from(source)], context = {} } 
         for (const chunk of chunks) controller.enqueue(chunk);
         controller.close();
       }
-    }), { headers: { "content-type": "text/event-stream", "x-request-id": "upstream-request" } });
+    }), { headers: { "content-type": contentType, "x-request-id": "upstream-request" } });
     const response = wrapResponseWithCacheObserver(upstream, "/responses", { model: "test-model" }, context);
     assert.equal(response.status, 200);
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), Buffer.from(source));
@@ -25,6 +26,52 @@ async function observe(source, { chunks = [Buffer.from(source)], context = {} } 
     console.error = originalError;
   }
 }
+
+test("JSON observation respects downstream backpressure and propagates cancellation", async () => {
+  let pulls = 0;
+  let cancelled = false;
+  const body = new ReadableStream({
+    pull(controller) {
+      pulls += 1;
+      controller.enqueue(Buffer.from(pulls === 1 ? "[" : pulls === 128 ? "]" : " "));
+      if (pulls === 128) controller.close();
+    },
+    cancel() {
+      cancelled = true;
+    }
+  });
+  const upstream = new Response(body, { headers: { "content-type": "application/json" } });
+  const response = wrapResponseWithCacheObserver(upstream, "/responses", {});
+  await setImmediate();
+  const beforeRead = pulls;
+  const reader = response.body.getReader();
+  assert.equal(Buffer.from((await reader.read()).value).toString(), "[");
+  await reader.cancel();
+  await setImmediate();
+  assert.ok(beforeRead < 128, `read all ${beforeRead} chunks before the first client read`);
+  assert.equal(cancelled, true);
+});
+
+test("JSON observation preserves split UTF-8, usage and malformed response bytes", async () => {
+  const contentType = "application/json; charset=utf-8";
+  const source = JSON.stringify({ text: "你好", usage: { cache_read_input_tokens: 17 } });
+  const chunks = Array.from(Buffer.from(source), (byte) => Buffer.from([byte]));
+  const logs = await observe(source, { chunks, contentType });
+  assert.deepEqual(logs.find((entry) => entry.event === "cache_observe").usage, { cacheRead: 17 });
+  const errors = await observe("private upstream text", { contentType });
+  assert.equal(errors[0].event, "cache_observe_error");
+  assert.doesNotMatch(JSON.stringify(errors), /private|upstream text/);
+});
+
+test("large JSON responses skip usage parsing without truncating the body", async () => {
+  const source = JSON.stringify({ text: "界".repeat(350000), usage: { cache_read_input_tokens: 17 } });
+  const bytes = Buffer.from(source);
+  const chunks = [bytes.subarray(0, 1024), bytes.subarray(1024)];
+  const logs = await observe(source, { chunks, contentType: "application/json" });
+  assert.deepEqual(logs.map((entry) => entry.event), ["cache_observe_skipped"]);
+  assert.equal(logs[0].reason, "json_too_large");
+  assert.doesNotMatch(JSON.stringify(logs), /界/);
+});
 
 test("failed Responses events log details and request IDs without changing the stream", async () => {
   const payload = {

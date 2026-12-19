@@ -692,7 +692,9 @@ When `aerial start` is running in a terminal, Aerial also writes cache-only meta
 {"event":"cache_observe","route":"/v1/messages","usage":{"cacheRead":1920}}
 ```
 
-These logs deliberately omit prompt text and request bodies. If `cached` stays zero, first check that the repeated prefix is identical and at least 1024 tokens. This matches OpenAI's prompt caching requirements; GitHub's public Copilot REST docs cover management and usage-metrics APIs, but do not document Copilot inference cache fields.
+These logs deliberately omit prompt text and request bodies. Non-streaming JSON usage is logged only after the response has been consumed. For JSON bodies larger than 1 MiB, Aerial logs `cache_observe_skipped` with reason `json_too_large` instead of parsing usage. This limit does not truncate the response or apply to SSE streams.
+
+If `cached` stays zero, first check that the repeated prefix is identical and at least 1024 tokens. This matches OpenAI's prompt caching requirements; GitHub's public Copilot REST docs cover management and usage-metrics APIs, but do not document Copilot inference cache fields.
 
 Best practice: put stable system/project/tool context first, put changing user input last, and keep the prefix identical between requests. OpenAI-style prompt caching generally needs at least 1024 tokens before hits appear.
 ## Troubleshooting

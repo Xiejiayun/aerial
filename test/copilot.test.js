@@ -171,6 +171,7 @@ test("proxyResponses preserves client cache fields", async () => {
   assert.equal(response.status, 200);
   assert.equal(forwarded.prompt_cache_retention, "24h");
   assert.equal(forwarded.prompt_cache_key, "project-a");
+  assert.equal((await response.json()).usage.input_tokens_details.cached_tokens, 7);
   await waitFor(() => logs.some((line) => line.event === "cache_observe"));
   const observed = logs.find((line) => line.event === "cache_observe");
   assert.equal(observed.request.promptCacheRetention, "24h");
