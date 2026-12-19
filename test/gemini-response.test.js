@@ -142,6 +142,14 @@ test("streaming parses split UTF-8, CRLF and multi-line SSE data", async () => {
   assert.equal(chunks.length, 2);
 });
 
+test("streaming accepts bare CR frames and a final unterminated DONE marker", async () => {
+  const source = sse(frame({ content: "first" }), frame({}, "stop"), "[DONE]").trimEnd().replaceAll("\n", "\r");
+  const chunks = await chunksFrom(source, {}, 1);
+  assert.equal(chunks[0].candidates[0].content.parts[0].text, "first");
+  assert.equal(chunks[1].candidates[0].finishReason, "STOP");
+  assert.equal(chunks.length, 2);
+});
+
 test("streaming emits text before the upstream finishes and applies backpressure", async () => {
   let upstreamController;
   let reads = 0;

@@ -1,3 +1,5 @@
+import { createSseParser } from "./sse.js";
+
 class GeminiResponseError extends Error {
   constructor(message) {
     super(message);
@@ -136,35 +138,11 @@ export function chatToGemini(payload, model, { includeThoughts = false } = {}) {
 }
 
 async function* sseEvents(reader) {
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  let buffer = "";
-  let data = [];
-  let event = "";
+  const parse = createSseParser({ fatal: true });
   while (true) {
     const { value, done } = await reader.read();
-    buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
-    while (buffer.length) {
-      const newline = buffer.search(/[\r\n]/);
-      if (newline < 0 && !done) break;
-      if (!done && newline === buffer.length - 1 && buffer[newline] === "\r") break;
-      const line = newline < 0 ? buffer : buffer.slice(0, newline);
-      buffer = newline < 0 ? "" : buffer.slice(newline + (buffer[newline] === "\r" && buffer[newline + 1] === "\n" ? 2 : 1));
-      if (!line) {
-        if (data.length || event === "error") yield { event, data: data.join("\n") };
-        data = [];
-        event = "";
-      } else {
-        const colon = line.indexOf(":");
-        const field = colon < 0 ? line : line.slice(0, colon);
-        const fieldValue = colon < 0 ? "" : line.slice(colon + 1).replace(/^ /, "");
-        if (field === "data") data.push(fieldValue);
-        else if (field === "event") event = fieldValue;
-      }
-    }
-    if (done) {
-      if (data.length || event === "error") yield { event, data: data.join("\n") };
-      return;
-    }
+    yield* parse(value);
+    if (done) return;
   }
 }
 

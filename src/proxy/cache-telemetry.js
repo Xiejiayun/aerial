@@ -1,8 +1,8 @@
 import { logEvent } from "../shared/log.js";
 import { copyResponseHeaders } from "./headers.js";
 import { countCacheControlBlocks } from "./cache-policy.js";
+import { createSseParser } from "./sse.js";
 
-const SSE_FRAME_BOUNDARY = /\r?\n\r?\n/;
 const MAX_JSON_CACHE_BYTES = 1024 * 1024;
 
 export function cacheRequestFields(payload) {
@@ -71,24 +71,12 @@ function hasCacheUsage(fields) {
   return fields.cached !== undefined || fields.cacheCreation !== undefined || fields.cacheRead !== undefined || fields.copilotCacheRead !== undefined || fields.copilotCacheWrite !== undefined;
 }
 
-function sseJsonPayloads(text) {
-  const data = text.split(/\r?\n/)
-    .filter((line) => line.startsWith("data:"))
-    .map((line) => line.slice("data:".length).replace(/^ /, ""))
-    .join("\n");
-  try {
-    return [JSON.parse(data)];
-  } catch {
-    return [];
-  }
-}
-
 function diagnosticText(value, limit = 256) {
   return typeof value === "string" ? value.slice(0, limit) : undefined;
 }
 
-function observeResponseFailure(payload, frame, route, requestCache, requestContext) {
-  const eventType = payload?.type || frame.split(/\r?\n/).find((line) => line.startsWith("event:"))?.slice(6).trim();
+function observeResponseFailure(payload, event, route, requestCache, requestContext) {
+  const eventType = payload?.type || event.trim();
   if (eventType !== "response.failed" && eventType !== "error") return;
   const error = payload?.response?.error || payload?.error || payload;
   logEvent("upstream_response_failed", {
@@ -109,56 +97,34 @@ function shouldEmitCacheObserve(requestCache, usage) {
 }
 
 export function createSseCacheObserver(route, requestCache, requestContext = {}) {
-  const decoder = new TextDecoder();
-  let buffer = "";
+  const parse = createSseParser();
   let usage = {};
-  let logged = false;
 
-  const consumeFrame = (frame) => {
-    for (const payload of sseJsonPayloads(frame)) {
-      const fields = usageFields(payload);
-      if (Object.keys(fields).length) usage = { ...usage, ...fields };
-      observeResponseFailure(payload, frame, route, requestCache, requestContext);
-      requestContext.onResponsePayload?.(payload);
-    }
-  };
-
-  const consume = () => {
-    let match;
-    while ((match = SSE_FRAME_BOUNDARY.exec(buffer)) !== null) {
-      const frame = buffer.slice(0, match.index);
-      buffer = buffer.slice(match.index + match[0].length);
-      consumeFrame(frame);
-    }
-  };
-
-  const emit = () => {
-    if (logged) return;
-    logged = true;
-    if (shouldEmitCacheObserve(requestCache, usage)) {
-      logEvent("cache_observe", { route, request: requestCache, usage });
+  const consume = (chunk) => {
+    for (const { event, data } of parse(chunk)) {
+      let payload;
+      try { payload = JSON.parse(data); } catch { continue; }
+      try {
+        const fields = usageFields(payload);
+        if (Object.keys(fields).length) usage = { ...usage, ...fields };
+        observeResponseFailure(payload, event, route, requestCache, requestContext);
+        requestContext.onResponsePayload?.(payload);
+      } catch (error) {
+        logEvent("cache_observe_error", { route, error: error.message });
+      }
     }
   };
 
   return new TransformStream({
     transform(chunk, controller) {
-      try {
-        buffer += decoder.decode(chunk, { stream: true });
-        consume();
-      } catch (error) {
-        logEvent("cache_observe_error", { route, error: error.message });
-      }
+      consume(chunk);
       controller.enqueue(chunk);
     },
     flush() {
-      try {
-        buffer += decoder.decode();
-        consume();
-        if (buffer) consumeFrame(buffer);
-      } catch (error) {
-        logEvent("cache_observe_error", { route, error: error.message });
+      consume();
+      if (shouldEmitCacheObserve(requestCache, usage)) {
+        logEvent("cache_observe", { route, request: requestCache, usage });
       }
-      emit();
     }
   });
 }
