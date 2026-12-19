@@ -3,6 +3,7 @@ import { copyResponseHeaders } from "./headers.js";
 import { countCacheControlBlocks } from "./cache-policy.js";
 
 const SSE_FRAME_BOUNDARY = /\r?\n\r?\n/;
+const MAX_JSON_CACHE_BYTES = 1024 * 1024;
 
 export function cacheRequestFields(payload) {
   if (!payload || typeof payload !== "object") return {};
@@ -162,16 +163,32 @@ export function createSseCacheObserver(route, requestCache, requestContext = {})
   });
 }
 
-async function logJsonCacheUsage(route, requestCache, clone) {
-  try {
-    const payload = await clone.json();
-    const usage = usageFields(payload);
-    if (shouldEmitCacheObserve(requestCache, usage)) {
-      logEvent("cache_observe", { route, request: requestCache, usage });
+function createJsonCacheObserver(route, requestCache) {
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  return new TransformStream({
+    transform(chunk, controller) {
+      bytes += chunk.byteLength;
+      if (bytes <= MAX_JSON_CACHE_BYTES) text += decoder.decode(chunk, { stream: true });
+      else text = "";
+      controller.enqueue(chunk);
+    },
+    flush() {
+      if (bytes > MAX_JSON_CACHE_BYTES) {
+        logEvent("cache_observe_skipped", { route, reason: "json_too_large" });
+        return;
+      }
+      try {
+        const usage = usageFields(JSON.parse(text + decoder.decode()));
+        if (shouldEmitCacheObserve(requestCache, usage)) {
+          logEvent("cache_observe", { route, request: requestCache, usage });
+        }
+      } catch {
+        logEvent("cache_observe_error", { route, error: "Could not parse JSON cache usage" });
+      }
     }
-  } catch (error) {
-    logEvent("cache_observe_error", { route, error: error.message });
-  }
+  });
 }
 
 export function wrapResponseWithCacheObserver(upstream, route, requestCache, requestContext = {}) {
@@ -187,8 +204,8 @@ export function wrapResponseWithCacheObserver(upstream, route, requestCache, req
     return new Response(upstream.body.pipeThrough(observer), { status: upstream.status, headers });
   }
   if (contentType.includes("json")) {
-    void logJsonCacheUsage(route, requestCache, upstream.clone());
-    return new Response(upstream.body, { status: upstream.status, headers });
+    const observer = createJsonCacheObserver(route, requestCache);
+    return new Response(upstream.body.pipeThrough(observer), { status: upstream.status, headers });
   }
   return new Response(upstream.body, { status: upstream.status, headers });
 }
