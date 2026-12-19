@@ -328,7 +328,7 @@ For image/API use, `aerial status --gateway` and `aerial doctor --gateway` check
 | `GET /v1/models` (with GitHub login) | not required | 200 + Copilot model list with Aerial route annotations |
 | `GET /v1/models` (no GitHub login) | not required | 401 + `error.aerial.status = "login_required"` |
 | `GET /v1/models` (GitHub login rejected by Copilot) | not required | 401 + `error.aerial.status = "upstream_auth_failed"`, or 403 + `"upstream_access_denied"`; both include `upstream_status` |
-| `POST /v1/responses`, `/v1/messages`, `/v1/chat/completions` | required | 401 if key missing/invalid; otherwise proxied to Copilot |
+| `POST /v1/responses`, `/v1/messages`, `/v1/chat/completions` | required | 401 if key missing/invalid; 400 for malformed JSON or a non-object body; valid objects are proxied to Copilot |
 | `POST /v1/images/generations`, `/v1/images/edits` | required | Images API passthrough, including generation JSON, edit JSON/multipart, and upstream JSON/SSE responses |
 | `POST /v1/messages/count_tokens` | required | Local input estimate, including system prompts, tools, messages, and tool results; malformed JSON returns 400 |
 | `GET /v1beta/models`, `/v1beta/models/<id>` | required | Gemini native model list/get for Copilot Gemini chat models; per-model GET also accepts `/v1/models/<id>` |

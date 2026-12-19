@@ -4,15 +4,6 @@ import { countCacheControlBlocks } from "./cache-policy.js";
 
 const SSE_FRAME_BOUNDARY = /\r?\n\r?\n/;
 
-export function parseJsonBody(body, contentType) {
-  if (!body || !contentType.includes("json")) return undefined;
-  try {
-    return JSON.parse(Buffer.from(body).toString("utf8"));
-  } catch {
-    return undefined;
-  }
-}
-
 export function cacheRequestFields(payload) {
   if (!payload || typeof payload !== "object") return {};
   const fields = {

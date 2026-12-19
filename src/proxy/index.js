@@ -13,7 +13,7 @@ import {
   responseHasVision,
   responseInitiator
 } from "./cache-telemetry.js";
-import { fetchModelsCatalogForCopilot, proxyFetch, requestWithJsonBody } from "./transport.js";
+import { fetchModelsCatalogForCopilot, proxyFetch } from "./transport.js";
 import { estimateInputTokens } from "./token-estimate.js";
 import { responsesToolReplayCache } from "./tool-replay.js";
 
@@ -26,13 +26,28 @@ export async function proxyModels(request) {
   return annotateModelsResponse(await proxyFetch("/models", upstreamRequest));
 }
 
-export async function proxyResponses(request) {
+function jsonObjectRoute(handler) {
+  return async request => {
+    request.signal.throwIfAborted();
+    let payload;
+    try {
+      payload = await request.json();
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+    }
+    request.signal.throwIfAborted();
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return Response.json({ error: { type: "invalid_request_error", message: "Expected a JSON object." } }, { status: 400 });
+    }
+    return handler(payload, request);
+  };
+}
+
+export const proxyResponses = jsonObjectRoute(async (input, request) => {
   const loadModels = () => fetchModelsCatalogForCopilot({ signal: request.signal });
-  request.signal.throwIfAborted();
-  const replay = responsesToolReplayCache.prepare(await request.json());
+  const replay = responsesToolReplayCache.prepare(input);
   const payload = await withOpenAIDefaults(replay.payload, loadModels);
   request.signal.throwIfAborted();
-  const body = Buffer.from(JSON.stringify(payload));
 
   if (payload?.stream && isResponsesWebSocketOptIn()) {
     const models = await loadModels().catch(catalogFallback);
@@ -63,41 +78,28 @@ export async function proxyResponses(request) {
     });
   }
 
-  const upstreamRequest = new Request(request.url, { method: request.method, headers: request.headers, body, duplex: "half", signal: request.signal });
-  return proxyFetch("/responses", upstreamRequest, { bodyOverride: body, onResponsePayload: replay.onResponsePayload });
-}
+  return proxyFetch("/responses", request, { jsonPayload: payload, onResponsePayload: replay.onResponsePayload });
+});
 
-export async function proxyMessages(request) {
+export const proxyMessages = jsonObjectRoute(async (input, request) => {
   const extraHeaders = {
     "anthropic-version": request.headers.get("anthropic-version") || DEFAULT_ANTHROPIC_VERSION
   };
   const beta = request.headers.get("anthropic-beta");
   if (beta) extraHeaders["anthropic-beta"] = beta;
-  const upstreamRequest = await requestWithJsonBody(request, (payload) => withAnthropicDefaults(payload, () => fetchModelsCatalogForCopilot({ signal: request.signal })));
-  return proxyFetch("/v1/messages", upstreamRequest, { extraHeaders });
-}
+  const payload = await withAnthropicDefaults(input, () => fetchModelsCatalogForCopilot({ signal: request.signal }));
+  return proxyFetch("/v1/messages", request, { extraHeaders, jsonPayload: payload });
+});
 
-export async function proxyChatCompletions(request) {
-  const upstreamRequest = await requestWithJsonBody(request, async (payload) => {
-    payload = await withOpenAIDefaults(payload, () => fetchModelsCatalogForCopilot({ signal: request.signal }));
-    if (payload.max_tokens !== undefined && payload.max_completion_tokens === undefined) {
-      const { max_tokens, ...rest } = payload;
-      return { ...rest, max_completion_tokens: max_tokens };
-    }
-    return payload;
-  });
-  return proxyFetch("/chat/completions", upstreamRequest);
-}
+export const proxyChatCompletions = jsonObjectRoute(async (input, request) => {
+  let payload = await withOpenAIDefaults(input, () => fetchModelsCatalogForCopilot({ signal: request.signal }));
+  if (payload.max_tokens !== undefined && payload.max_completion_tokens === undefined) {
+    const { max_tokens, ...rest } = payload;
+    payload = { ...rest, max_completion_tokens: max_tokens };
+  }
+  return proxyFetch("/chat/completions", request, { jsonPayload: payload });
+});
 
-export async function localCountTokens(request) {
-  let payload;
-  try {
-    payload = await request.json();
-  } catch {
-    return Response.json({ error: { type: "invalid_request_error", message: "Expected a JSON object." } }, { status: 400 });
-  }
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    return Response.json({ error: { type: "invalid_request_error", message: "Expected a JSON object." } }, { status: 400 });
-  }
-  return Response.json({ input_tokens: estimateInputTokens(payload) }, { headers: { "x-aerial-token-count": "estimate" } });
-}
+export const localCountTokens = jsonObjectRoute(payload =>
+  Response.json({ input_tokens: estimateInputTokens(payload) }, { headers: { "x-aerial-token-count": "estimate" } })
+);

@@ -7,31 +7,18 @@ import { copyResponseHeaders, upstreamHeaders } from "./headers.js";
 import {
   cacheRequestFields,
   hasExplicitCacheRequest,
-  parseJsonBody,
   wrapResponseWithCacheObserver
 } from "./cache-telemetry.js";
 
-export async function requestWithJsonBody(request, transform) {
-  const payload = await request.json();
-  request.signal.throwIfAborted();
-  const nextPayload = await transform(payload);
-  request.signal.throwIfAborted();
-  return new Request(request.url, {
-    method: request.method,
-    headers: request.headers,
-    body: JSON.stringify(nextPayload),
-    duplex: "half",
-    signal: request.signal
-  });
-}
-
-export async function proxyFetch(path, request, { extraHeaders = {}, bodyOverride, onResponsePayload, observeCache = true } = {}) {
+export async function proxyFetch(path, request, { extraHeaders = {}, jsonPayload, onResponsePayload, observeCache = true } = {}) {
   const signal = request.signal;
+  signal.throwIfAborted();
   const token = await getCopilotToken({ signal });
-  const body = bodyOverride ?? (request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer());
+  const body = jsonPayload !== undefined ? Buffer.from(JSON.stringify(jsonPayload))
+    : request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer();
   const accept = request.headers.get("accept") || "application/json";
   const contentType = request.headers.get("content-type") || "application/json";
-  const requestCache = observeCache ? cacheRequestFields(parseJsonBody(body, contentType)) : undefined;
+  const requestCache = observeCache ? cacheRequestFields(contentType.includes("json") ? jsonPayload : undefined) : undefined;
   if (requestCache && hasExplicitCacheRequest(requestCache)) logEvent("cache_request", { route: path, ...requestCache });
   let headers = upstreamHeaders(token, { accept, "content-type": contentType, ...extraHeaders });
   signal.throwIfAborted();
