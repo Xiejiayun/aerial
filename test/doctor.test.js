@@ -72,6 +72,26 @@ test("doctor accepts an agy-only client and repairs its persisted environment dr
   assert.deepEqual(drift.checks.find(check => check.id === "clients.aerial_client").repair, { command: "aerial", args: ["setup", "agy"] });
 });
 
+for (const platform of ["linux", "darwin"]) {
+  test(`doctor and status on ${platform} only recommend supported setup commands`, async () => {
+    const setup = makeSetup({ apiKeyExists: false, codexState: "missing" });
+    setup.platform = platform;
+    setup.clients.grok = { target: "grok", state: "missing" };
+    const service = makeService({ platform, supported: platform !== "linux" });
+    for (const state of ["missing", "not-aerial", "aerial-drift"]) {
+      setup.clients.agy = { target: "agy", state };
+      const report = await doctor({ setup, service });
+      assert.equal(report.status.setup.clients.agy.state, state);
+      for (const id of ["auth.api_key", "clients.aerial_client"]) {
+        const check = report.checks.find(item => item.id === id);
+        assert.deepEqual(check.repairs?.map(renderRepairCommand), ["aerial setup codex", "aerial setup claude", "aerial setup grok"]);
+      }
+      assert.doesNotMatch(renderDoctorText(report), /aerial setup agy/);
+      assert.doesNotMatch(report.status.nextSteps.join("\n"), /aerial setup agy/);
+    }
+  });
+}
+
 test("empty config: api_key + github_token + client all fail with repair commands", async () => {
   const report = await doctor({
     setup: makeSetup({ apiKeyExists: false, githubSource: "missing", codexState: "missing", claudeState: "missing" }),

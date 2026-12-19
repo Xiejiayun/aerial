@@ -73,7 +73,7 @@ export function computeAppStatus(setup, service, { gateway = false } = {}) {
 }
 
 export function preferredClientTargets(setup) {
-  const entries = Object.entries(setup.clients);
+  const entries = Object.entries(setup.clients).filter(([target]) => target !== "agy" || setup.platform === "win32");
   const managed = entries.filter(([, client]) => client.state.startsWith("aerial"));
   const present = entries.filter(([, client]) => client.state !== "missing");
   return (managed.length ? managed : present.length ? present : entries).map(([target]) => target);

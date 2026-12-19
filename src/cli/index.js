@@ -18,7 +18,7 @@ Usage:
   aerial setup codex [--model <id>] [--effort <minimal|low|medium|high|xhigh|max|ultra>] [--configure-only] [--verbose]
   aerial setup claude [--model <id>] [--effort <low|medium|high|xhigh|max|ultracode>] [--configure-only] [--verbose]
   aerial setup grok [--model <id>] [--effort <low|medium|high|xhigh>] [--configure-only] [--verbose]
-  aerial setup agy [--model <id>] [--effort <low|medium|high|xhigh>] [--configure-only] [--verbose]
+  aerial setup agy [--model <id>] [--effort <low|medium|high|xhigh>] [--configure-only] [--verbose]  (Windows only)
   aerial service install|start|stop|restart|uninstall
   aerial status [--gateway] [--json]
 

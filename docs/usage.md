@@ -153,7 +153,7 @@ Check with `aerial setup status`; use `aerial setup restore grok --latest` for t
 
 ## 6.5 Gemini API And Antigravity CLI
 
-On Windows, configure Antigravity CLI like the other coding clients:
+Automatic Antigravity CLI setup is available only on Windows. On other platforms, `aerial status` and `aerial doctor` still show detected agy settings in their JSON reports but do not recommend `aerial setup agy` as a repair. On Windows, use:
 
 ```powershell
 aerial setup agy
