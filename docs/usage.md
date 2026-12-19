@@ -108,6 +108,8 @@ refresh_interval_ms = 0
 
 The local key is generated and stored by Aerial automatically. Users do not need to run `aerial key generate`, copy a key into `~/.codex/config.toml`, or export `AERIAL_API_KEY`.
 
+`aerial key generate` reuses an existing local key rather than rotating it. If only the saved hash remains, Aerial generates a replacement. If `AERIAL_API_KEY` is set to a nonempty value, Aerial stores that value instead. The command reports which action it took without printing the key.
+
 For an isolated offline configuration, set `AERIAL_CONFIG_DIR` and the client directory (`CODEX_HOME` or `CLAUDE_CONFIG_DIR`) to temporary directories and pass `--configure-only --model <id>`.
 
 To skip the prompts, pass `--model <responses-model-id>` and/or `--effort <minimal|low|medium|high|xhigh|max|ultra>`. `none` is accepted as an alias for Codex `minimal`. Aerial resolves the request against the selected model's live Copilot capabilities: supported values are preserved, while unsupported values fall back to the nearest usable level (`ultra` currently becomes `max` on GPT-5.6 models, and `minimal` is sent as Copilot `none`). The resolved Codex value is written as root-level `model_reasoning_effort = "<effort>"`. Codex setup does not change Aerial `defaultEffort`, which remains the Claude proxy fallback. Under non-TTY (CI/pipes) the wizard does not prompt and falls back to `medium` when the selected model supports it.
