@@ -24,7 +24,7 @@ function buildConfigChecks(configFile) {
       id: "config.file",
       ok: false,
       severity: "fail",
-      message: `Aerial config file is not valid JSON: ${configFile.error}. Reset it to defaults, then rerun setup if needed.`,
+      message: `Cannot read the Aerial config file as a JSON object: ${configFile.error} Repair it or reset it to defaults, then rerun setup if needed.`,
       repair: REPAIRS.CONFIG_RESET
     }];
   }

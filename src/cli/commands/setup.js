@@ -108,7 +108,8 @@ export async function runSetupCli(subcommand, rest, { environmentOptions, runAgy
     const isGrok = subcommand === "grok";
     const cli = isGrok ? "Grok CLI" : isCodex ? "Codex" : isAgy ? "Antigravity CLI" : "Claude Code";
     const route = isCodex || isGrok ? "responses" : isAgy ? "gemini" : "messages";
-    if (subcommand === "claude") assertClaudeEnvironment(loadConfig());
+    const initialConfig = loadConfig({ strict: true });
+    if (subcommand === "claude") assertClaudeEnvironment(initialConfig);
     if (isAgy) readAgyUserEnvironment(environmentOptions); // Check platform/access before an upstream request.
     const client = CLIENTS[subcommand];
     if (isGrok) checkGrokSetup();

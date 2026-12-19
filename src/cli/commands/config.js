@@ -9,7 +9,7 @@ export function runConfigCli(subcommand, rest) {
     console.log(`Reset Aerial config: ${configPath()}`);
     return;
   }
-  const config = loadConfig();
+  const config = loadConfig({ strict: true });
   if (subcommand === "set") {
     const [key, value] = rest;
     if (!key || value === undefined) throw new Error("Usage: aerial config set <key> <value>");

@@ -70,6 +70,23 @@ test("inactive legacy proxy settings are omitted without touching other preferen
   assert.ok(!Object.keys(config).some(key => key.startsWith("upstreamProxy")));
 });
 
+test("non-object configuration is reported and blocks replacement of a stored key", async () => {
+  const { readConfigFileStatus } = await import("../src/shared/config.js");
+  fs.writeFileSync(configPath(), "[]");
+  fs.writeFileSync(apiKeyPath(), "existing-fixture");
+  const previous = process.env.AERIAL_API_KEY;
+  process.env.AERIAL_API_KEY = "replacement-fixture";
+  try {
+    assert.equal(readConfigFileStatus().ok, false);
+    assert.throws(() => ensureApiKey(), /aerial config reset/);
+    assert.equal(fs.readFileSync(apiKeyPath(), "utf8"), "existing-fixture");
+    assert.equal(fs.readFileSync(configPath(), "utf8"), "[]");
+  } finally {
+    if (previous === undefined) delete process.env.AERIAL_API_KEY;
+    else process.env.AERIAL_API_KEY = previous;
+  }
+});
+
 test("loadConfig falls back to defaults when config.json is not valid JSON", async () => {
   fs.writeFileSync(configPath(), "{bad json", "utf8");
   const { readConfigFileStatus } = await import("../src/shared/config.js");

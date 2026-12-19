@@ -111,6 +111,25 @@ test("config set defaultEffort rejects invalid values", () => {
   assert.match(result.stderr, /Invalid --effort/);
 });
 
+test("invalid Aerial configuration is never replaced by an ordinary CLI command", () => {
+  const home = mkHome("cli-config-preserve");
+  const env = cliEnv(home);
+  fs.mkdirSync(env.AERIAL_CONFIG_DIR);
+  const file = path.join(env.AERIAL_CONFIG_DIR, "config.json");
+  const commands = [["config"], ["config", "set", "port", "18182"], ["key", "generate"], ["setup", "codex", "--configure-only", "--model", "demo"]];
+  for (const content of ['{"defaultModel":"unfinished",', "[]", "null"]) {
+    fs.writeFileSync(file, content);
+    for (const args of commands) {
+      const result = runCli(args, { env });
+      assert.equal(result.status, 1, args.join(" "));
+      assert.match(result.stderr, /config\.json.*aerial config reset/);
+      assert.equal(fs.readFileSync(file, "utf8"), content);
+      assert.deepEqual(fs.readdirSync(env.AERIAL_CONFIG_DIR), ["config.json"]);
+      assert.equal(fs.existsSync(path.join(home, ".codex", "config.toml")), false);
+    }
+  }
+});
+
 test("config reset repairs an invalid config.json", () => {
   const { configDir, env } = configEnv("cli-config-reset");
   fs.mkdirSync(configDir, { recursive: true });
