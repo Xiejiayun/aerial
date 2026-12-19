@@ -18,7 +18,7 @@ beforeEach(() => {
   process.env.AERIAL_API_KEY = "aerial_test_key";
   process.env.AERIAL_LOG_FILE = path.join(home, "events.log");
 });
-const { setupCodex, setupClaude, detachAllClients } = await import("../src/setup/index.js");
+const { setupCodex, setupClaude, restoreClient, detachAllClients } = await import("../src/setup/index.js");
 const { takeoverPath } = await import("../src/setup/takeover.js");
 const clients = [
   { target: "codex", setup: setupCodex, relative: ".codex/config.toml", parse: parseToml,
@@ -48,6 +48,40 @@ for (const { target, setup, relative, parse, original } of clients) {
     setup({ model: target === "claude" ? "claude-opus-4.8" : "second", effort: "high" });
     assert.equal(JSON.parse(fs.readFileSync(takeoverPath(file), "utf8")).original, original);
     assert.equal(detachAllClients().ok, true);
+    assert.equal(fs.readFileSync(file, "utf8"), original);
+  });
+
+  test(`${target}: a second setup does not adopt edits to a generated file`, () => {
+    const file = path.join(home, relative);
+    setup({ model: target === "claude" ? "claude-opus-4.7" : "first", effort: "medium" });
+    const content = fs.readFileSync(file, "utf8");
+    if (target === "codex") {
+      fs.writeFileSync(file, `${setTomlValue(content, ["model"], "mine")}\n# custom server\n[mcp_servers.user]\ncommand = "keep"\n`);
+    } else {
+      fs.writeFileSync(file, JSON.stringify({ ...parse(content), model: "mine", permissions: { allow: ["Read"] } }));
+    }
+    setup({ model: target === "claude" ? "claude-opus-4.8" : "second", effort: "high" });
+    const result = detachAllClients();
+    assert.equal(result.ok, true, JSON.stringify(result));
+    const restored = fs.readFileSync(file, "utf8");
+    if (target === "codex") {
+      assert.deepEqual(parse(restored), parseToml('model = "mine"\n[mcp_servers.user]\ncommand = "keep"\n'));
+      assert.match(restored, /# custom server/);
+    } else {
+      assert.deepEqual(parse(restored), { model: "mine", permissions: { allow: ["Read"] } });
+    }
+  });
+
+  test(`${target}: restoring an earlier setup does not turn its values into user edits`, () => {
+    const file = path.join(home, relative);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, original);
+    setup({ model: target === "claude" ? "claude-opus-4.7" : "first", effort: "medium" });
+    const first = fs.readFileSync(file, "utf8");
+    setup({ model: target === "claude" ? "claude-opus-4.8" : "second", effort: "high" });
+    assert.ok(restoreClient(target).restored);
+    assert.equal(fs.readFileSync(file, "utf8"), first);
+    assert.ok(detachAllClients().ok);
     assert.equal(fs.readFileSync(file, "utf8"), original);
   });
 
@@ -166,6 +200,25 @@ test("teardown refuses to uninstall when user edits introduce another Aerial dep
   assert.match(result.stdout, /service uninstall: skipped/);
   assert.doesNotMatch(result.stdout, /delete_failed/);
   assert.equal(fs.readFileSync(file, "utf8"), before);
+});
+
+test("a failed takeover journal update rolls the restored client back", context => {
+  const { file } = setupCodex({ model: "first" });
+  setupCodex({ model: "second" });
+  const before = fs.readFileSync(file, "utf8");
+  const journal = fs.readFileSync(takeoverPath(file), "utf8");
+  const rename = fs.renameSync;
+  let failOnce = true;
+  context.mock.method(fs, "renameSync", (from, to) => {
+    if (to === takeoverPath(file) && failOnce) {
+      failOnce = false;
+      throw new Error("journal unavailable");
+    }
+    return rename(from, to);
+  });
+  assert.throws(() => restoreClient("codex"), /journal unavailable/);
+  assert.equal(fs.readFileSync(file, "utf8"), before);
+  assert.equal(fs.readFileSync(takeoverPath(file), "utf8"), journal);
 });
 
 test("corrupt takeover state leaves the live config unchanged", () => {

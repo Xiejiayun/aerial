@@ -153,14 +153,13 @@ export function writeClientTakeover({ target, file, original, next, backups = []
     const applied = parseClient(target, value);
     return current.modelProvider === applied.modelProvider && current.model === applied.model;
   }) : dependsOnAerial(target, current);
-  if (target === "grok" && state && managed && original !== state.applied && original !== state.pending) {
-    state.original = undoTakeover(target, original, current, state);
-  }
   if (!state || !managed || resetBaseline) {
     const baseline = target !== "agy" && dependsOnAerial(target, current)
       ? legacyBaseline(target, original, backups)
       : { original, source: original === null ? "absent" : "original" };
     state = { schema: SCHEMA, target, file: path.resolve(file), ...baseline, applied: original, pending: null };
+  } else if (original !== state.applied && original !== state.pending) {
+    state.original = undoTakeover(target, original, current, state);
   }
   // Journal before replacing the live file. If either subsequent write fails,
   // teardown can recognize both the previous and the intended managed values.
@@ -171,9 +170,10 @@ export function writeClientTakeover({ target, file, original, next, backups = []
 }
 
 export function recordRestoredClientTakeover({ target, file, content }) {
+  const restored = parseClient(target, content);
+  if (target !== "agy" && !dependsOnAerial(target, restored)) return;
   const state = readState(target, file);
   if (!state) return;
-  parseClient(target, content);
   writePrivateFile(takeoverPath(file), `${JSON.stringify({ ...state, applied: content, pending: null }, null, 2)}\n`);
 }
 

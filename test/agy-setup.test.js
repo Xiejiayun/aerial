@@ -137,6 +137,18 @@ test("agy setup normalizes an explicit effort and rejects unsupported efforts be
   assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).model, "Gemini 4 Neon (High)");
 });
 
+test("agy keeps user settings edited between two managed presets", () => {
+  const registry = fixture();
+  const file = writeSettings({ model: "original", theme: "dark" });
+  setup(registry);
+  writeSettings({ ...JSON.parse(fs.readFileSync(file, "utf8")), theme: "light" });
+  setup(registry, { effort: "high" });
+  detachClientTakeover({ target: "agy", file });
+  detachAgyEnvironment(file, registry.options);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { model: "original", theme: "light" });
+  assert.deepEqual(registry.values, prior);
+});
+
 test("teardown after changing effort preserves later manual model and unrelated settings edits", () => {
   const file = writeSettings({ modelProvider: "gemini", model: "Gemini 4 Neon (Low)", theme: "dark" });
   const registry = fixture();
