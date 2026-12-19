@@ -166,6 +166,22 @@ test("per-process prompt cache overrides do not replace saved settings on unrela
   assert.equal(JSON.parse(run(["config"])).promptCacheKey, "temporary");
 });
 
+test("config set logLevel explains that the saved value does not filter events", () => {
+  const home = mkHome("cli-log-level");
+  const options = { home, extraEnv: { AERIAL_DEBUG: "", AERIAL_LOG_FILE: "" } };
+  const set = runCli(["config", "set", "logLevel", "off"], options);
+  assert.equal(set.status, 0, set.stderr);
+  assert.equal(set.stdout, "");
+  assert.match(set.stderr, /logLevel.*does not filter.*AERIAL_DEBUG=1.*AERIAL_LOG_FILE/);
+  const other = runCli(["config", "set", "port", "18182"], options);
+  assert.equal(other.status, 0, other.stderr);
+  assert.equal(other.stderr, "");
+  const read = runCli(["config"], options);
+  assert.equal(read.status, 0, read.stderr);
+  assert.equal(read.stderr, "");
+  assert.equal(JSON.parse(read.stdout).logLevel, "off");
+});
+
 test("config set defaultEffort accepts native Claude effort values", () => {
   const { env: baseEnv } = configEnv("cli-effort-config");
   runCli(["key", "generate"], { env: baseEnv });
