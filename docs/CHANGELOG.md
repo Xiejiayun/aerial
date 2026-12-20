@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-20
+
+### Fixed
+
+- Preserve edits to Codex, Claude Code and Antigravity settings across repeated setup, restore and teardown. `aerial setup restore --latest codex` now restores the selected client regardless of option order.
+- Refuse to overwrite malformed configuration or accept blank option values and whitespace-padded key overrides. Temporary prompt-cache overrides no longer become permanent when saving unrelated settings.
+- Skip interactive setup menus when input or output is redirected, restore the terminal on cancellation, and finish writing piped output before the CLI exits. Port conflicts now include the address and a way to choose another port.
+- Reject malformed conversation JSON with HTTP 400, report invalid upstream model catalogs as failures, and check response content before reporting successful probes or setup. Grok setup clears obsolete reasoning settings when switching to client defaults.
+
+### Performance
+
+- Parse fragmented server-sent events incrementally, preserve backpressure and cancellation when measuring JSON cache usage, and limit the model catalog cache to eight entries across token rotations.
+
 ## [0.5.5] - 2026-12-15
 
 ### Fixed
